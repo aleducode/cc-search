@@ -4,7 +4,11 @@
 
 Every conversation you've ever had with Claude Code — your prompts, Claude's answers, its internal thinking, every tool call and its output, even subagent transcripts — indexed and searchable in milliseconds.
 
-![Python](https://img.shields.io/badge/python-3.9%2B-blue) ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen) ![License](https://img.shields.io/badge/license-MIT-black)
+[![PyPI](https://img.shields.io/pypi/v/claude-session-search)](https://pypi.org/project/claude-session-search/)
+[![CI](https://github.com/aleducode/cc-search/actions/workflows/ci.yml/badge.svg)](https://github.com/aleducode/cc-search/actions/workflows/ci.yml)
+![Python](https://img.shields.io/pypi/pyversions/claude-session-search)
+![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
+[![License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
 - **Zero dependencies** — pure Python standard library (SQLite FTS5 is built in)
 - **100% local & private** — binds to `127.0.0.1` only, makes zero network requests, nothing ever leaves your machine
@@ -85,8 +89,18 @@ The indexer tracks each file's mtime and size, so reindexing (on startup or via 
 
 ## Privacy
 
-Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. Your transcripts never leave your machine.
+Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. Your transcripts never leave your machine. See [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). The one hard rule: **zero runtime dependencies**. Run the tests with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Release history lives in the [CHANGELOG](CHANGELOG.md).
 
 ## License
 
-MIT
+[MIT](LICENSE)

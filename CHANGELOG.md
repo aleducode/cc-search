@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Fixed
+- Project labels no longer assume a hardcoded home directory; they are derived
+  from the current user's home path, so labels render correctly for everyone.
+
+### Added
+- Test suite (`tests/`) covering indexing, search, filters, diacritics,
+  phrase queries, subagent attribution and FTS query sanitization.
+- CI workflow running the tests on Linux/macOS across Python 3.9–3.13.
+
+## [0.1.0] — 2026-07-26
+
+### Added
+- First public release, published to PyPI as `claude-session-search`.
+- Incremental JSONL indexer for `~/.claude/projects/` → SQLite FTS5
+  (`~/.cc-search/index.db`), including subagent transcripts.
+- Zero-dependency HTTP server (stdlib only) with JSON API:
+  `/api/search`, `/api/sessions`, `/api/session/<id>`, `/api/projects`,
+  `/api/stats`, `/api/reindex`.
+- Single-page web UI: BM25-ranked search with highlighted snippets,
+  project/role/date filters, full-conversation context view,
+  keyboard shortcuts (`/`, `Esc`).
+- Diacritic-insensitive matching, automatic prefix search, exact phrases.
+- CLI: `cc-search` / `claude-session-search` with `--port`, `--no-open`,
+  `--reindex`.
+- Trusted Publishing release pipeline (GitHub Actions → PyPI, no tokens).
+
+[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/aleducode/cc-search/releases/tag/v0.1.0

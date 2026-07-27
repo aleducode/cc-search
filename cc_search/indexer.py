@@ -56,10 +56,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
 
 
 def project_label(dirname):
-    """'-Users-ducode-Desktop-hacku-hacku-studio' -> readable tail."""
+    """'-Users-jane-Desktop-acme-webapp' -> readable tail ('acme/webapp')."""
     parts = [p for p in dirname.split("-") if p]
-    # drop common prefix Users/<user>/Desktop etc., keep last meaningful chunk
-    skip = {"Users", "ducode", "Desktop", "desktop", "projects"}
+    # drop home-path components (Users/<user>/...) and common workspace folders
+    skip = {p for p in os.path.expanduser("~").split(os.sep) if p}
+    skip |= {"Users", "home", "Desktop", "desktop", "Documents", "projects", "dev", "src"}
     tail = [p for p in parts if p not in skip]
     return "/".join(tail) if tail else dirname
 
