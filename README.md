@@ -15,13 +15,13 @@ Every conversation you've ever had with Claude Code — your prompts, Claude's a
 Run it instantly with [uv](https://docs.astral.sh/uv/) (nothing installed permanently):
 
 ```bash
-uvx cc-search
+uvx claude-session-search
 ```
 
 Install it with [pipx](https://pipx.pypa.io/) or pip:
 
 ```bash
-pipx install cc-search    # or: pip install cc-search
+pipx install claude-session-search    # or: pip install claude-session-search
 cc-search
 ```
 
