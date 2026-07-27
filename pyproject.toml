@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cc-search"
+version = "0.1.0"
+description = "Buscador local full-text (FTS5) para tus sesiones de Claude Code"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "ducode" }]
+keywords = ["claude-code", "search", "fts5", "sqlite"]
+
+[project.scripts]
+cc-search = "cc_search.server:main"
+
+[project.urls]
+Homepage = "https://github.com/aleducode/cc-search"
+
+[tool.setuptools]
+packages = ["cc_search"]
+
+[tool.setuptools.package-data]
+cc_search = ["static/*"]

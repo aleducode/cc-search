@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+index.db*
+dist/
+build/
+*.egg-info/
