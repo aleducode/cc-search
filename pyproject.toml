@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cc-search"
 version = "0.1.0"
-description = "Buscador local full-text (FTS5) para tus sesiones de Claude Code"
+description = "Blazing-fast local full-text search (SQLite FTS5) for your Claude Code sessions"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }

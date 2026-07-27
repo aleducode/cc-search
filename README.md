@@ -1,79 +1,92 @@
 # cc·search
 
-Buscador local profesional para tus sesiones de **Claude Code** (`~/.claude/projects/`).
+**Blazing-fast local full-text search for your [Claude Code](https://claude.com/claude-code) sessions.**
 
-**Cero dependencias** — solo Python 3 estándar (SQLite FTS5 incluido). Nada sale de tu máquina.
+Every conversation you've ever had with Claude Code — your prompts, Claude's answers, its internal thinking, every tool call and its output, even subagent transcripts — indexed and searchable in milliseconds.
 
-![](https://img.shields.io/badge/python-3.9+-blue) ![](https://img.shields.io/badge/deps-0-brightgreen)
+![Python](https://img.shields.io/badge/python-3.9%2B-blue) ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen) ![License](https://img.shields.io/badge/license-MIT-black)
 
-## Instalación
+- **Zero dependencies** — pure Python standard library (SQLite FTS5 is built in)
+- **100% local & private** — binds to `127.0.0.1` only, makes zero network requests, nothing ever leaves your machine
+- **Fast** — indexes ~200k messages (1.8 GB of transcripts) in under 10 seconds; incremental after that
 
-Con [uv](https://docs.astral.sh/uv/) (recomendado, un solo comando, no instala nada permanente):
+## Installation
+
+Run it instantly with [uv](https://docs.astral.sh/uv/) (nothing installed permanently):
+
+```bash
+uvx cc-search
+```
+
+Install it with [pipx](https://pipx.pypa.io/) or pip:
+
+```bash
+pipx install cc-search    # or: pip install cc-search
+cc-search
+```
+
+Or straight from GitHub:
 
 ```bash
 uvx --from git+https://github.com/aleducode/cc-search cc-search
 ```
 
-Con [pipx](https://pipx.pypa.io/):
-
-```bash
-pipx install git+https://github.com/aleducode/cc-search
-cc-search
-```
-
-O clonando:
+Or clone and run:
 
 ```bash
 git clone https://github.com/aleducode/cc-search && cd cc-search
 ./run.sh
 ```
 
-Cualquiera de las tres abre http://localhost:7777 en tu navegador, indexando primero tus sesiones (incremental: la primera vez tarda unos segundos, después solo procesa lo que cambió).
+Any of the above indexes your sessions and opens http://localhost:7777 in your browser. The first run takes a few seconds; subsequent runs only process files that changed.
 
 ```
-cc-search --port 8080     # otro puerto
-cc-search --no-open       # sin abrir el navegador
-cc-search --reindex       # solo reindexar y salir
+cc-search --port 8080     # use a different port
+cc-search --no-open       # don't open the browser
+cc-search --reindex       # rebuild the index and exit
 ```
 
-El índice vive en `~/.cc-search/index.db`.
+The index lives at `~/.cc-search/index.db`.
 
-## Qué indexa
+## What gets indexed
 
-De cada mensaje de cada sesión:
+Everything inside every session under `~/.claude/projects/`:
 
-| Rol | Contenido |
+| Role | Content |
 |---|---|
-| `user` | Lo que escribiste |
-| `assistant` | Respuestas de Claude |
-| `thinking` | Razonamiento interno del modelo |
-| `tool_use` | Herramientas invocadas y sus argumentos |
-| `tool_result` | Salida de las herramientas (truncada a 4KB) |
+| `user` | Your prompts |
+| `assistant` | Claude's responses |
+| `thinking` | The model's internal reasoning |
+| `tool_use` | Every tool invocation and its arguments |
+| `tool_result` | Tool output (truncated to 4 KB per message) |
 
-Incluye las conversaciones de **subagentes** (`<sesión>/subagents/*.jsonl`), marcadas con `⑂` y atribuidas a su sesión padre.
+Subagent transcripts (`<session>/subagents/*.jsonl`) are included too — tagged with `⑂` and attributed to their parent session.
 
-## Búsqueda
+## Search features
 
-- **Full-text FTS5** con ranking BM25 e insensible a acentos (`busqueda` encuentra `búsqueda`)
-- **Prefijos automáticos**: `index` encuentra `indexer`, `indexing`…
-- **Frases exactas** con comillas: `"connection refused"`
-- **Filtros**: proyecto (sidebar), rol (chips), rango de fechas, orden por relevancia o recencia
-- **Clic en un resultado** abre la conversación completa con el mensaje centrado y resaltado
-- Atajo `/` para enfocar el buscador, `Esc` para cerrar
+- **SQLite FTS5** full-text engine with **BM25** relevance ranking
+- **Diacritic-insensitive**: `migracion` matches `migración`
+- **Automatic prefix matching**: `index` matches `indexer`, `indexing`, …
+- **Exact phrases** with quotes: `"connection refused"`
+- **Filters**: project (sidebar), message role (chips), date range, sort by relevance or recency
+- **Full-context view**: click any result to open the entire conversation with the matching message centered and highlighted
+- **Keyboard-first**: `/` focuses the search box, `Esc` closes panels
 
-## Arquitectura
+## How it works
 
 ```
-cc_search/indexer.py     parser JSONL → SQLite (~/.cc-search/index.db) con FTS5
-cc_search/server.py      HTTP server (stdlib) + API JSON: /api/search, /api/sessions,
+cc_search/indexer.py     JSONL parser → SQLite (~/.cc-search/index.db) with an FTS5 virtual table
+cc_search/server.py      stdlib HTTP server + JSON API: /api/search, /api/sessions,
                          /api/session/<id>, /api/projects, /api/stats, /api/reindex
-cc_search/static/        UI single-page
+cc_search/static/        single-page UI, no build step
 ```
 
-## Privacidad
+The indexer tracks each file's mtime and size, so reindexing (on startup or via the **⟳ Reindex** button) only reprocesses sessions that changed.
 
-Todo es 100% local: el servidor solo escucha en `127.0.0.1` y no hace ninguna petición externa. Tus transcripciones nunca salen de tu máquina.
+## Privacy
 
-## Licencia
+Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. Your transcripts never leave your machine.
+
+## License
 
 MIT

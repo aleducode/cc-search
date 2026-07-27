@@ -248,10 +248,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="cc-search", description="Buscador local de sesiones de Claude Code")
+    parser = argparse.ArgumentParser(prog="cc-search", description="Local full-text search for your Claude Code sessions")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "7777")))
-    parser.add_argument("--no-open", action="store_true", help="no abrir el navegador automáticamente")
-    parser.add_argument("--reindex", action="store_true", help="solo reindexar y salir")
+    parser.add_argument("--no-open", action="store_true", help="do not open the browser automatically")
+    parser.add_argument("--reindex", action="store_true", help="rebuild the index and exit")
     args = parser.parse_args()
 
     if args.reindex:
@@ -262,13 +262,13 @@ def main():
     run_reindex_bg()  # index new/changed sessions on startup
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://localhost:{args.port}"
-    print(f"► cc-search corriendo en {url}  (Ctrl+C para salir)")
+    print(f"► cc-search running at {url}  (Ctrl+C to stop)")
     if not args.no_open:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nadiós ✌")
+        print("\nStopped.")
 
 
 if __name__ == "__main__":
