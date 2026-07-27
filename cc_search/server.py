@@ -82,7 +82,7 @@ def api_search(params):
         rows = db.execute(
             f"SELECT m.id, m.session_id, m.role, m.ts, m.seq, "
             f"snippet(messages_fts, 0, '\x02', '\x03', ' … ', 32) AS snip, "
-            f"s.project, s.title, s.first_prompt "
+            f"s.project, s.title, s.first_prompt, s.cwd "
             f"FROM messages_fts "
             f"JOIN messages m ON m.id = messages_fts.rowid "
             f"JOIN sessions s ON s.session_id = m.session_id "

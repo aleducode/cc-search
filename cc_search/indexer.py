@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     project TEXT NOT NULL,
     project_dir TEXT NOT NULL,
     path TEXT NOT NULL,
+    cwd TEXT,
     title TEXT,
     first_prompt TEXT,
     started_at TEXT,
@@ -134,11 +135,12 @@ def index_session(db, project_dir, session_id, main_path, subagent_paths):
     first_prompt = None
     started_at = None
     last_at = None
+    cwd = None
     seq = 0
     rows = []
 
     def parse(path, force_agent):
-        nonlocal title, first_prompt, started_at, last_at, seq
+        nonlocal title, first_prompt, started_at, last_at, cwd, seq
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
                 line = line.strip()
@@ -151,6 +153,8 @@ def index_session(db, project_dir, session_id, main_path, subagent_paths):
                 etype = entry.get("type")
                 if etype == "ai-title":
                     title = entry.get("aiTitle") or entry.get("title") or title
+                if cwd is None and not force_agent and entry.get("cwd"):
+                    cwd = entry["cwd"]
                 ts = entry.get("timestamp")
                 if ts:
                     if started_at is None or ts < started_at:
@@ -184,9 +188,9 @@ def index_session(db, project_dir, session_id, main_path, subagent_paths):
         (session_id,),
     )
     db.execute(
-        "INSERT INTO sessions(session_id, project, project_dir, path, title, first_prompt, "
-        "started_at, last_at, msg_count) VALUES (?,?,?,?,?,?,?,?,?)",
-        (session_id, label, project_dir, main_path or "", title, first_prompt, started_at, last_at, len(rows)),
+        "INSERT INTO sessions(session_id, project, project_dir, path, cwd, title, first_prompt, "
+        "started_at, last_at, msg_count) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (session_id, label, project_dir, main_path or "", cwd, title, first_prompt, started_at, last_at, len(rows)),
     )
     return len(rows)
 
@@ -195,6 +199,12 @@ def reindex(progress=None):
     """Index new/changed session files. Returns stats dict."""
     db = sqlite3.connect(DB_PATH)
     db.executescript(SCHEMA)
+    try:
+        # migrate pre-0.2 databases; force a full reindex to backfill the new column
+        db.execute("ALTER TABLE sessions ADD COLUMN cwd TEXT")
+        db.execute("DELETE FROM files")
+    except sqlite3.OperationalError:
+        pass  # column already exists
     known = {p: (m, s) for p, m, s in db.execute("SELECT path, mtime, size FROM files")}
 
     # discover sessions: <project>/<sid>.jsonl + <project>/<sid>/subagents/*.jsonl

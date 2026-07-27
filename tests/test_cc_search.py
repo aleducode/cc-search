@@ -15,6 +15,7 @@ FIXTURE_ENTRIES = [
         "uuid": "u1",
         "timestamp": "2026-01-01T10:00:00.000Z",
         "promptSource": "typed",
+        "cwd": "/Users/test/Desktop/myapp",
         "message": {"role": "user", "content": "why does the migración script crash?"},
     },
     {
@@ -93,6 +94,11 @@ class CcSearchTest(unittest.TestCase):
         self.assertEqual(detail["session"]["title"], "Fix database migración bug")
         self.assertEqual(detail["session"]["project"], "myapp")
         self.assertTrue(detail["session"]["first_prompt"].startswith("why does"))
+        self.assertEqual(detail["session"]["cwd"], "/Users/test/Desktop/myapp")
+
+    def test_search_results_include_cwd(self):
+        result = self.search("crash")
+        self.assertEqual(result["results"][0]["cwd"], "/Users/test/Desktop/myapp")
 
     def test_basic_search(self):
         result = self.search("crash")

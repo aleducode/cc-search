@@ -105,6 +105,10 @@ aside{
 .hit-proj{font-size:12px;color:var(--accent);font-weight:600}
 .hit-title{font-size:12.5px;color:var(--fg-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
 .hit-date{font:11px var(--mono);color:var(--fg-faint);margin-left:auto;flex-shrink:0}
+.copybtn{border:1px solid var(--border);background:var(--bg3);color:var(--fg-faint);border-radius:6px;
+  padding:2px 9px;font:11px var(--mono);cursor:pointer;flex-shrink:0;transition:all .12s}
+.copybtn:hover{color:var(--fg);border-color:var(--fg-faint)}
+.copybtn.ok{color:var(--tool);border-color:var(--tool)}
 .snip{font-size:13.5px;color:var(--fg-dim);word-break:break-word}
 .snip mark{background:transparent;color:var(--mark);font-weight:700;border-bottom:1.5px solid var(--mark)}
 .empty{color:var(--fg-faint);text-align:center;padding:70px 0;font-size:14px}
@@ -265,22 +269,21 @@ async function search(reset){
         <span class="hit-proj">${esc(r.project)}</span>
         <span class="hit-title">${esc(r.title||r.first_prompt||r.session_id.slice(0,8))}</span>
         <span class="hit-date">${fmtDate(r.ts)}</span>
+        <button class="copybtn" data-sid="${r.session_id}" data-cwd="${esc(r.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>
       </div>
       <div class="snip">${markify(r.snip)}</div>
     </div>`}).join("");
   const more=(state.offset+50<state.total)?`<button id="more">Load more (${(state.total-state.offset-50).toLocaleString()} remaining)</button>`:"";
   $("#results").innerHTML=(html||`<div class="empty"><div class="big">∅</div>No results for “${esc(state.q)}”</div>`)+more;
   if(reset)$("#results").scrollTop=0;
-  $$(".hit").forEach(h=>h.onclick=()=>openSession(h.dataset.sid,+h.dataset.seq));
   const mb=$("#more");
   if(mb)mb.onclick=async()=>{
     state.offset+=50;
     const d2=await api("/api/search?"+buildParams());
     mb.remove();
     const extra=d2.results.map(r=>{const base=r.role.replace("agent:","");
-      return`<div class="hit" data-sid="${r.session_id}" data-seq="${r.seq}"><div class="hit-top"><span class="badge ${base}">${roleName(r.role)}</span><span class="hit-proj">${esc(r.project)}</span><span class="hit-title">${esc(r.title||r.first_prompt||"")}</span><span class="hit-date">${fmtDate(r.ts)}</span></div><div class="snip">${markify(r.snip)}</div></div>`}).join("");
+      return`<div class="hit" data-sid="${r.session_id}" data-seq="${r.seq}"><div class="hit-top"><span class="badge ${base}">${roleName(r.role)}</span><span class="hit-proj">${esc(r.project)}</span><span class="hit-title">${esc(r.title||r.first_prompt||"")}</span><span class="hit-date">${fmtDate(r.ts)}</span><button class="copybtn" data-sid="${r.session_id}" data-cwd="${esc(r.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button></div><div class="snip">${markify(r.snip)}</div></div>`}).join("");
     $("#results").insertAdjacentHTML("beforeend",extra+((state.offset+50<state.total)?`<button id="more">Load more</button>`:""));
-    $$(".hit").forEach(h=>h.onclick=()=>openSession(h.dataset.sid,+h.dataset.seq));
     const nb=$("#more");if(nb)nb.onclick=mb.onclick;
   };
 }
@@ -298,7 +301,7 @@ async function openSession(sid,seq){
   if(data.error)return;
   const s=data.session;
   $("#dr-title").textContent=s.title||s.first_prompt||sid;
-  $("#dr-sub").innerHTML=`<span>${esc(s.project)}</span><span>${fmtDate(s.started_at)}</span><span>${s.msg_count} messages</span><span title="${esc(s.path)}">${sid.slice(0,8)}…</span>`;
+  $("#dr-sub").innerHTML=`<span>${esc(s.project)}</span><span>${fmtDate(s.started_at)}</span><span>${s.msg_count} messages</span><span title="${esc(s.path)}">${sid.slice(0,8)}…</span><button class="copybtn" data-sid="${sid}" data-cwd="${esc(s.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>`;
   $("#dr-body").innerHTML=data.messages.map(m=>{
     const base=m.role.replace("agent:","");
     const long=m.text.length>1200;
@@ -314,6 +317,20 @@ async function openSession(sid,seq){
   if(t)setTimeout(()=>t.scrollIntoView({block:"center"}),60);
 }
 function closeDrawer(){$("#overlay").classList.remove("open");$("#drawer").classList.remove("open")}
+
+function resumeCmd(sid,cwd){return(cwd?`cd '${cwd}' && `:"")+`claude --resume ${sid}`}
+async function copyText(text,btn){
+  try{await navigator.clipboard.writeText(text)}
+  catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}
+  const old=btn.textContent;btn.classList.add("ok");btn.textContent="✓ copied";
+  setTimeout(()=>{btn.classList.remove("ok");btn.textContent=old},1400);
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".copybtn");
+  if(b){e.stopPropagation();copyText(resumeCmd(b.dataset.sid,b.dataset.cwd),b);return}
+  const h=e.target.closest("#results .hit");
+  if(h)openSession(h.dataset.sid,+h.dataset.seq);
+});
 
 $("#q").addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout(()=>search(true),260)});
 $("#sort").onchange=()=>search(true);

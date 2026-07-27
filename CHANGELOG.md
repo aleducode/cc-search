@@ -7,14 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- Project labels no longer assume a hardcoded home directory; they are derived
-  from the current user's home path, so labels render correctly for everyone.
+## [0.2.0] — 2026-07-26
 
 ### Added
+- **Resume button**: every search result and the conversation view now have a
+  `⧉ resume` button that copies `cd '<project dir>' && claude --resume <session-id>`
+  to the clipboard, so you can jump back into any session from your terminal.
+- Sessions now store their working directory (`cwd`); existing databases are
+  migrated and fully reindexed automatically on first run.
 - Test suite (`tests/`) covering indexing, search, filters, diacritics,
   phrase queries, subagent attribution and FTS query sanitization.
 - CI workflow running the tests on Linux/macOS across Python 3.9–3.13.
+
+### Fixed
+- Project labels no longer assume a hardcoded home directory; they are derived
+  from the current user's home path, so labels render correctly for everyone.
 
 ## [0.1.0] — 2026-07-26
 
@@ -33,5 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--reindex`.
 - Trusted Publishing release pipeline (GitHub Actions → PyPI, no tokens).
 
-[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/aleducode/cc-search/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aleducode/cc-search/releases/tag/v0.1.0
