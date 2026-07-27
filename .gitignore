@@ -4,3 +4,6 @@ index.db*
 dist/
 build/
 *.egg-info/
+
+# LLM-oriented docs, intentionally untracked
+documentation/
