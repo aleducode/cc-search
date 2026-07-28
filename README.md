@@ -22,12 +22,24 @@ Run it instantly with [uv](https://docs.astral.sh/uv/) (nothing installed perman
 uvx claude-session-search
 ```
 
-Install it with [pipx](https://pipx.pypa.io/) or pip:
+Install it with [pipx](https://pipx.pypa.io/) (recommended for permanent installs — it puts the command on your PATH automatically):
 
 ```bash
-pipx install claude-session-search    # or: pip install claude-session-search
+pipx install claude-session-search
 cc-search
 ```
+
+Plain `pip` works too:
+
+```bash
+pip install claude-session-search
+python3 -m cc_search        # always works, even if pip's script dir isn't on your PATH
+```
+
+> **`zsh: command not found: cc-search` after `pip install`?** That's pip doing a
+> `--user` install to a bin directory that isn't on your PATH (e.g.
+> `~/Library/Python/3.x/bin` on macOS). Either use `python3 -m cc_search` (no PATH
+> needed), switch to `pipx`/`uvx`, or add that directory to your PATH.
 
 Or straight from GitHub:
 
