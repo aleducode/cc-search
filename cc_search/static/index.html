@@ -256,6 +256,7 @@ let debounce;
 async function search(reset){
   if(reset)state.offset=0;
   state.q=$("#q").value.trim();
+  history.replaceState(null,"",state.q?"?q="+encodeURIComponent(state.q):location.pathname);
   if(!state.q){$("#results").innerHTML=`<div class="empty"><div class="big">⌕</div>Type to search your Claude Code sessions</div>`;$("#meta").textContent="";return}
   const data=await api("/api/search?"+buildParams());
   state.total=data.total;
@@ -346,6 +347,11 @@ document.addEventListener("keydown",e=>{
 });
 
 loadStats();loadProjects();
+const urlParams=new URLSearchParams(location.search);
+const urlRoles=urlParams.get("roles");
+if(urlRoles){const on=new Set(urlRoles.split(","));$$(".chip.role").forEach(c=>c.classList.toggle("on",on.has(c.dataset.role)))}
+const urlQ=urlParams.get("q");
+if(urlQ){$("#q").value=urlQ;search(true)}
 </script>
 </body>
 </html>
