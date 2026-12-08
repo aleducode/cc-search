@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import threading
 import urllib.parse
 import webbrowser
@@ -305,8 +306,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
 
-def main():
-    parser = argparse.ArgumentParser(prog="cc-search", description="Local full-text search for your Claude Code sessions")
+USAGE = """cc-search [--port PORT] [--no-open] [--reindex] [--max-tool-text CHARS]
+       cc-search <query…>        search from the terminal (see: cc-search search --help)
+       cc-search resume <n>      resume result <n> of your last terminal search
+       cc-search mcp             run as an MCP server for Claude Code"""
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and not argv[0].startswith("-"):
+        from . import cli, mcp
+        command, rest = argv[0], argv[1:]
+        if command == "mcp":
+            sys.exit(mcp.serve())
+        if command == "resume":
+            sys.exit(cli.resume(rest))
+        if command == "search":
+            sys.exit(cli.search(rest))
+        sys.exit(cli.search(argv))
+
+    parser = argparse.ArgumentParser(prog="cc-search", usage=USAGE, description="Local full-text search for your Claude Code sessions")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "7777")))
     parser.add_argument("--no-open", action="store_true", help="do not open the browser automatically")
     parser.add_argument("--reindex", action="store_true", help="rebuild the index and exit")
@@ -316,7 +335,7 @@ def main():
              f"(default {indexer.DEFAULT_MAX_TOOL_TEXT}, 0 = no limit). The value is "
              f"remembered; changing it triggers a full reindex.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.max_tool_text is not None and args.max_tool_text < 0:
         parser.error("--max-tool-text must be 0 or greater")
 
