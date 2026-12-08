@@ -7,11 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-08
+
+### Security
+- The server now refuses requests whose `Host` header is not the local server.
+  Before, a malicious website could use DNS rebinding to read the indexed
+  transcripts through the API.
+- Cross-site `POST /api/reindex` requests are refused (Origin check).
+- Strict Content-Security-Policy and `nosniff` headers on every response.
+- HTML attributes are fully escaped: a crafted directory or session name could
+  inject markup into the page.
+- `~/.cc-search/` is now `0700` and `index.db` `0600`, so other users on the
+  same machine cannot read the index.
+
 ### Added
 - Shareable search URLs: the query and role filters sync to `?q=` / `?roles=`
   parameters, so a search can be bookmarked or opened directly.
+- Light theme that follows the OS preference, with a toggle in the header (#1).
+- Export the loaded search results, or a whole conversation, as Markdown (#2).
+- `--max-tool-text` sets how much of each tool call/output is indexed
+  (0 = no limit); it is remembered and triggers a full reindex when changed (#3).
+
+### Changed
+- Interface refresh: neutral graphite surfaces with Claude's coral as the only
+  accent, drawn line icons instead of Unicode glyphs, a dot per message type
+  instead of uppercase badges, one date format (`11 Nov 2026 · 16:07`),
+  an empty state that teaches the search syntax, loading and error states,
+  and a layout that works on phones.
 
 ### Fixed
+- The `resume` command is correctly shell-quoted for directories that
+  contain a single quote.
+- Role filters were read from the URL but never written to it.
 - "Most recent" sort now lists the hits inside each session newest first.
   Before, hits that shared a session came back in index order: oldest first,
   with subagent messages after the main transcript.
@@ -49,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--reindex`.
 - Trusted Publishing release pipeline (GitHub Actions → PyPI, no tokens).
 
-[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/aleducode/cc-search/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/aleducode/cc-search/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aleducode/cc-search/releases/tag/v0.1.0

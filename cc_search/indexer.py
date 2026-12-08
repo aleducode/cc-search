@@ -9,13 +9,19 @@ import time
 
 CLAUDE_PROJECTS = os.path.expanduser("~/.claude/projects")
 DATA_DIR = os.path.expanduser("~/.cc-search")
-os.makedirs(DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(DATA_DIR, "index.db")
 
-MAX_TOOL_TEXT = 4000  # truncate huge tool outputs so the index stays lean
+# Truncate huge tool inputs/outputs so the index stays lean. Overridable with
+# --max-tool-text; the chosen value is stored in the index (0 = no limit).
+DEFAULT_MAX_TOOL_TEXT = 4000
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
+
+CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS files (
     path TEXT PRIMARY KEY,
@@ -66,7 +72,11 @@ def project_label(dirname):
     return "/".join(tail) if tail else dirname
 
 
-def extract_texts(entry):
+def truncate(text, limit):
+    return text[:limit] if limit else text
+
+
+def extract_texts(entry, max_tool_text=DEFAULT_MAX_TOOL_TEXT):
     """Yield (role, text) pairs worth indexing from one JSONL entry."""
     etype = entry.get("type")
     if etype not in ("user", "assistant"):
@@ -99,9 +109,9 @@ def extract_texts(entry):
             name = block.get("name", "")
             inp = block.get("input")
             try:
-                inp_s = json.dumps(inp, ensure_ascii=False)[:MAX_TOOL_TEXT]
+                inp_s = truncate(json.dumps(inp, ensure_ascii=False), max_tool_text)
             except (TypeError, ValueError):
-                inp_s = str(inp)[:MAX_TOOL_TEXT]
+                inp_s = truncate(str(inp), max_tool_text)
             yield role_prefix + "tool_use", f"{name} {inp_s}"
         elif btype == "tool_result":
             c = block.get("content")
@@ -114,10 +124,10 @@ def extract_texts(entry):
                         texts.append(sub.get("text", ""))
             t = "\n".join(texts).strip()
             if t:
-                yield role_prefix + "tool_result", t[:MAX_TOOL_TEXT]
+                yield role_prefix + "tool_result", truncate(t, max_tool_text)
 
 
-def index_session(db, project_dir, session_id, main_path, subagent_paths):
+def index_session(db, project_dir, session_id, main_path, subagent_paths, max_tool_text=DEFAULT_MAX_TOOL_TEXT):
     label = project_label(project_dir)
 
     # wipe previous data for this session (re-index)
@@ -161,7 +171,7 @@ def index_session(db, project_dir, session_id, main_path, subagent_paths):
                         started_at = ts
                     if last_at is None or ts > last_at:
                         last_at = ts
-                for role, text in extract_texts(entry):
+                for role, text in extract_texts(entry, max_tool_text):
                     if force_agent and not role.startswith("agent:"):
                         role = "agent:" + role
                     if first_prompt is None and role == "user" and entry.get("promptSource") in ("typed", None):
@@ -195,9 +205,22 @@ def index_session(db, project_dir, session_id, main_path, subagent_paths):
     return len(rows)
 
 
-def reindex(progress=None):
-    """Index new/changed session files. Returns stats dict."""
+def open_private_db():
+    """Connect to the index, keeping it readable by the current user only."""
+    os.makedirs(DATA_DIR, mode=0o700, exist_ok=True)
+    os.chmod(DATA_DIR, 0o700)
     db = sqlite3.connect(DB_PATH)
+    os.chmod(DB_PATH, 0o600)
+    return db
+
+
+def reindex(progress=None, max_tool_text=None):
+    """Index new/changed session files. Returns stats dict.
+
+    max_tool_text: new truncation limit for tool text (0 = no limit). None keeps
+    the limit stored in the index. Changing it forces a full reindex.
+    """
+    db = open_private_db()
     db.executescript(SCHEMA)
     try:
         # migrate pre-0.2 databases; force a full reindex to backfill the new column
@@ -205,6 +228,14 @@ def reindex(progress=None):
         db.execute("DELETE FROM files")
     except sqlite3.OperationalError:
         pass  # column already exists
+    row = db.execute("SELECT value FROM settings WHERE key='max_tool_text'").fetchone()
+    stored_limit = int(row[0]) if row else DEFAULT_MAX_TOOL_TEXT
+    limit = stored_limit if max_tool_text is None else max_tool_text
+    if limit != stored_limit:
+        db.execute("DELETE FROM files")  # every session must be re-truncated
+    db.execute(
+        "INSERT OR REPLACE INTO settings(key, value) VALUES ('max_tool_text', ?)", (str(limit),))
+    db.commit()
     known = {p: (m, s) for p, m, s in db.execute("SELECT path, mtime, size FROM files")}
 
     # discover sessions: <project>/<sid>.jsonl + <project>/<sid>/subagents/*.jsonl
@@ -265,7 +296,7 @@ def reindex(progress=None):
     total_msgs = 0
     t0 = time.time()
     for i, (project_dir, sid, g, stats_now) in enumerate(todo):
-        n = index_session(db, project_dir, sid, g["main"], g["subs"])
+        n = index_session(db, project_dir, sid, g["main"], g["subs"], limit)
         total_msgs += n
         for p, (mt, sz) in stats_now.items():
             db.execute("INSERT OR REPLACE INTO files(path, mtime, size) VALUES (?,?,?)", (p, mt, sz))
@@ -280,6 +311,7 @@ def reindex(progress=None):
         "seconds": round(time.time() - t0, 1),
         "total_sessions": db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],
         "total_messages": db.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
+        "max_tool_text": limit,
     }
     db.close()
     return stats

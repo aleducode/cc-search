@@ -62,9 +62,11 @@ Any of the above indexes your sessions and opens http://localhost:7777 in your b
 cc-search --port 8080     # use a different port
 cc-search --no-open       # don't open the browser
 cc-search --reindex       # rebuild the index and exit
+cc-search --max-tool-text 20000   # index up to 20k chars per tool call/output (0 = no limit)
 ```
 
-The index lives at `~/.cc-search/index.db`.
+The index lives at `~/.cc-search/index.db`, readable only by your user. `--max-tool-text`
+is remembered in the index; changing it triggers a full reindex automatically.
 
 ## What gets indexed
 
@@ -76,7 +78,7 @@ Everything inside every session under `~/.claude/projects/`:
 | `assistant` | Claude's responses |
 | `thinking` | The model's internal reasoning |
 | `tool_use` | Every tool invocation and its arguments |
-| `tool_result` | Tool output (truncated to 4 KB per message) |
+| `tool_result` | Tool output (truncated to 4,000 characters per message by default; see `--max-tool-text`) |
 
 Subagent transcripts (`<session>/subagents/*.jsonl`) are included too — tagged with `⑂` and attributed to their parent session.
 
@@ -88,6 +90,9 @@ Subagent transcripts (`<session>/subagents/*.jsonl`) are included too — tagged
 - **Exact phrases** with quotes: `"connection refused"`
 - **Filters**: project (sidebar), message role (chips), date range, sort by relevance or recency
 - **Full-context view**: click any result to open the entire conversation with the matching message centered and highlighted
+- **Shareable URLs**: the query and role filters live in `?q=` / `?roles=`
+- **Export to Markdown**: the loaded results, or a whole conversation from its panel
+- **Light and dark themes**: follows your OS, with a toggle in the header
 - **Keyboard-first**: `/` focuses the search box, `Esc` closes panels
 
 ## How it works
@@ -103,7 +108,7 @@ The indexer tracks each file's mtime and size, so reindexing (on startup or via 
 
 ## Privacy
 
-Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. Your transcripts never leave your machine. See [SECURITY.md](SECURITY.md).
+Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. It refuses requests whose `Host` is not the local server (so a website cannot reach it through DNS rebinding), refuses cross-site writes, and serves the page with a strict Content-Security-Policy. Your transcripts never leave your machine. See [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

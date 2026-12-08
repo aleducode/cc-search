@@ -4,174 +4,222 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cc-search · Claude Code Sessions</title>
+<script>
+(()=>{const t=localStorage.getItem("cc-search-theme");const light=t?t==="light":matchMedia("(prefers-color-scheme: light)").matches;document.documentElement.dataset.theme=light?"light":"dark"})();
+</script>
 <style>
 :root{
-  --bg:#0d1117; --bg2:#161b22; --bg3:#1c2330; --border:#2a3444;
-  --fg:#e6edf3; --fg-dim:#8b98a9; --fg-faint:#5b6674;
+  --bg:#141415; --side:#0f0f10; --card:#19191b; --raised:#232325;
+  --line:rgba(237,237,237,.09); --line-strong:rgba(237,237,237,.16);
+  --fg:#ededed; --fg-dim:#a1a1a6; --fg-faint:#85858b;
   --accent:#d97757; --accent-soft:rgba(217,119,87,.14);
-  --mark:#f2cc60; --user:#58a6ff; --assistant:#d97757; --think:#a371f7; --tool:#7ee787;
-  --radius:10px; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --mark:#f2cc60; --mark-soft:rgba(242,204,96,.14);
+  --user:#6ea8fe; --assistant:#d97757; --think:#a78bfa; --tool:#5fb98a;
+  --overlay:rgba(0,0,0,.5); --shadow:0 0 0 1px var(--line);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --sans:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:dark;
+}
+:root[data-theme=light]{
+  --bg:#fafafa; --side:#f4f4f5; --card:#ffffff; --raised:#ececee;
+  --line:rgba(23,23,23,.09); --line-strong:rgba(23,23,23,.16);
+  --fg:#171717; --fg-dim:#525252; --fg-faint:#676769;
+  --accent:#ad4f2e; --accent-soft:rgba(173,79,46,.1);
+  --mark:#7a4f00; --mark-soft:rgba(202,138,4,.16);
+  --user:#2563eb; --assistant:#ad4f2e; --think:#7c3aed; --tool:#15803d;
+  --overlay:rgba(23,23,23,.28); --shadow:0 8px 24px rgba(0,0,0,.06),0 0 0 1px var(--line);
+  color-scheme:light;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
   background:var(--bg);color:var(--fg);
-  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;
+  font:14px/20px var(--sans);
   display:flex;flex-direction:column;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
 }
+button,input,select{font:inherit;color:inherit}
+::selection{background:var(--accent-soft);color:var(--fg)}
+input{caret-color:var(--accent)}
+*{scrollbar-color:var(--line-strong) transparent;scrollbar-width:thin}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.icon{width:14px;height:14px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;
+  border:1px solid var(--line);background:var(--card);color:var(--fg-dim);
+  border-radius:8px;font-size:13px;white-space:nowrap;
+  transition:color .15s var(--ease),border-color .15s var(--ease),background-color .15s var(--ease);
+}
+.btn:hover{color:var(--fg);border-color:var(--line-strong)}
+.btn:active{transform:scale(.98)}
+.btn.square{width:32px;padding:0;justify-content:center}
+
 header{
-  display:flex;align-items:center;gap:16px;padding:14px 22px;
-  border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0;
+  display:flex;align-items:center;gap:16px;height:56px;padding:0 24px;
+  border-bottom:1px solid var(--line);background:var(--side);flex-shrink:0;
 }
-.logo{font-weight:700;font-size:15px;letter-spacing:-.02em;white-space:nowrap}
-.logo b{color:var(--accent)}
+.logo{font-size:16px;font-weight:600;white-space:nowrap;width:208px;flex-shrink:0}
+.logo b{color:var(--accent);font-weight:600}
 .searchwrap{flex:1;max-width:720px;position:relative}
-.searchwrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.45}
+.searchwrap .icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--fg-faint)}
 #q{
-  width:100%;padding:10px 14px 10px 38px;border-radius:var(--radius);
-  border:1px solid var(--border);background:var(--bg);color:var(--fg);
-  font-size:14.5px;outline:none;transition:border-color .15s, box-shadow .15s;
+  width:100%;height:36px;padding:0 44px 0 36px;border-radius:8px;
+  border:1px solid var(--line);background:var(--card);color:var(--fg);
+  font-size:14px;outline:none;transition:border-color .15s var(--ease),box-shadow .15s var(--ease);
 }
 #q:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 #q::placeholder{color:var(--fg-faint)}
 kbd{
-  position:absolute;right:10px;top:50%;transform:translateY(-50%);
-  font:11px var(--mono);color:var(--fg-faint);border:1px solid var(--border);
-  border-radius:5px;padding:1px 6px;background:var(--bg2);
+  display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;
+  font:12px/1 var(--mono);color:var(--fg-dim);background:var(--card);
+  border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:4px;
 }
-#stats{font-size:12px;color:var(--fg-dim);white-space:nowrap;margin-left:auto}
-#reindexBtn{
-  border:1px solid var(--border);background:var(--bg3);color:var(--fg-dim);
-  border-radius:8px;padding:7px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap;
-}
-#reindexBtn:hover{color:var(--fg);border-color:var(--fg-faint)}
+.searchwrap kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%)}
+#stats{font:12px/16px var(--mono);color:var(--fg-faint);white-space:nowrap;margin-left:auto;font-variant-numeric:tabular-nums}
 #reindexBtn.busy{color:var(--accent);border-color:var(--accent);pointer-events:none}
 
 main{flex:1;display:flex;min-height:0}
 aside{
-  width:250px;flex-shrink:0;border-right:1px solid var(--border);
-  overflow-y:auto;background:var(--bg2);padding:14px 10px;
+  width:256px;flex-shrink:0;border-right:1px solid var(--line);
+  overflow-y:auto;background:var(--side);padding:16px 12px;
 }
-.side-h{
-  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;
-  color:var(--fg-faint);padding:6px 10px 8px;
-}
+.side-h{font-size:12px;line-height:16px;color:var(--fg-faint);padding:0 8px 8px}
+#projects{display:flex;flex-direction:column;gap:2px}
 .proj{
   display:flex;justify-content:space-between;align-items:center;gap:8px;
-  padding:7px 10px;border-radius:7px;cursor:pointer;color:var(--fg-dim);
-  font-size:13px;user-select:none;
+  height:32px;padding:0 8px;border-radius:8px;cursor:pointer;color:var(--fg-dim);
+  font-size:13px;user-select:none;transition:background-color .15s var(--ease),color .15s var(--ease);
 }
-.proj:hover{background:var(--bg3);color:var(--fg)}
-.proj.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
-.proj .n{font:11px var(--mono);color:var(--fg-faint);flex-shrink:0}
+.proj:hover{background:var(--card);color:var(--fg)}
+.proj.active{background:var(--raised);color:var(--fg);font-weight:500}
+.proj .n{font:12px var(--mono);color:var(--fg-faint);flex-shrink:0;font-variant-numeric:tabular-nums}
 .proj span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .content{flex:1;display:flex;flex-direction:column;min-width:0}
 .filters{
-  display:flex;align-items:center;gap:8px;padding:11px 22px;
-  border-bottom:1px solid var(--border);flex-wrap:wrap;flex-shrink:0;
+  display:flex;align-items:center;gap:8px;min-height:52px;padding:8px 24px;
+  border-bottom:1px solid var(--line);flex-wrap:wrap;flex-shrink:0;
 }
 .chip{
-  border:1px solid var(--border);background:transparent;color:var(--fg-dim);
-  border-radius:999px;padding:4px 13px;font-size:12.5px;cursor:pointer;user-select:none;
-  transition:all .12s;
+  height:28px;padding:0 12px;border-radius:8px;font-size:13px;user-select:none;
+  border:1px solid var(--line);background:transparent;color:var(--fg-dim);
+  transition:color .15s var(--ease),border-color .15s var(--ease),background-color .15s var(--ease);
 }
-.chip:hover{border-color:var(--fg-faint);color:var(--fg)}
-.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
-.filters .sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+.chip:hover{border-color:var(--line-strong);color:var(--fg)}
+.chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:500}
+.filters .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
 .filters select,.filters input[type=date]{
-  background:var(--bg3);border:1px solid var(--border);color:var(--fg-dim);
-  border-radius:7px;padding:4px 8px;font-size:12.5px;outline:none;
-  color-scheme:dark;
+  height:28px;background:var(--card);border:1px solid var(--line);color:var(--fg-dim);
+  border-radius:8px;padding:0 8px;font-size:13px;outline:none;
 }
-#meta{margin-left:auto;font-size:12px;color:var(--fg-faint)}
+#meta{margin-left:auto;font:12px/16px var(--mono);color:var(--fg-faint);font-variant-numeric:tabular-nums}
+#exportBtn[hidden]{display:none}
 
-#results{flex:1;overflow-y:auto;padding:14px 22px 60px}
+#results{flex:1;overflow-y:auto;padding:16px 24px 64px;transition:opacity .15s var(--ease)}
+#results[aria-busy=true]{opacity:.55}
 .hit{
-  border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2);
-  padding:13px 16px;margin-bottom:10px;cursor:pointer;transition:border-color .12s;
+  border:1px solid var(--line);border-radius:12px;background:var(--card);
+  padding:12px 16px 16px;margin-bottom:8px;cursor:pointer;
+  transition:border-color .15s var(--ease);
 }
-.hit:hover{border-color:var(--fg-faint)}
-.hit-top{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
-.badge{
-  font:10.5px var(--mono);font-weight:700;letter-spacing:.04em;border-radius:5px;
-  padding:2px 7px;text-transform:uppercase;
+.hit:hover{border-color:var(--line-strong)}
+.hit-top{display:flex;align-items:center;gap:12px;margin-bottom:8px;min-height:24px}
+.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;font-weight:500;color:var(--fg-dim);white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg-faint)}
+.badge.user::before{background:var(--user)}
+.badge.assistant::before{background:var(--assistant)}
+.badge.thinking::before{background:var(--think)}
+.badge.tool_use::before,.badge.tool_result::before{background:var(--tool)}
+.badge .icon{width:12px;height:12px;color:var(--fg-faint)}
+.hit-proj{font-size:12px;line-height:16px;color:var(--fg);white-space:nowrap}
+.hit-title{font-size:12px;line-height:16px;color:var(--fg-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.hit-date{font:12px/16px var(--mono);color:var(--fg-faint);margin-left:auto;flex-shrink:0;font-variant-numeric:tabular-nums}
+.copybtn{
+  display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;flex-shrink:0;
+  border:1px solid var(--line);background:transparent;color:var(--fg-dim);border-radius:6px;
+  font-size:12px;
+  transition:color .15s var(--ease),border-color .15s var(--ease);
 }
-.badge.user{color:var(--user);background:rgba(88,166,255,.12)}
-.badge.assistant{color:var(--assistant);background:var(--accent-soft)}
-.badge.thinking{color:var(--think);background:rgba(163,113,247,.12)}
-.badge.tool_use,.badge.tool_result{color:var(--tool);background:rgba(126,231,135,.1)}
-.badge.agent{color:var(--fg-dim);background:var(--bg3)}
-.hit-proj{font-size:12px;color:var(--accent);font-weight:600}
-.hit-title{font-size:12.5px;color:var(--fg-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
-.hit-date{font:11px var(--mono);color:var(--fg-faint);margin-left:auto;flex-shrink:0}
-.copybtn{border:1px solid var(--border);background:var(--bg3);color:var(--fg-faint);border-radius:6px;
-  padding:2px 9px;font:11px var(--mono);cursor:pointer;flex-shrink:0;transition:all .12s}
-.copybtn:hover{color:var(--fg);border-color:var(--fg-faint)}
+.copybtn .icon{width:12px;height:12px}
+.copybtn:hover{color:var(--fg);border-color:var(--line-strong)}
 .copybtn.ok{color:var(--tool);border-color:var(--tool)}
-.snip{font-size:13.5px;color:var(--fg-dim);word-break:break-word}
-.snip mark{background:transparent;color:var(--mark);font-weight:700;border-bottom:1.5px solid var(--mark)}
-.empty{color:var(--fg-faint);text-align:center;padding:70px 0;font-size:14px}
-.empty .big{font-size:34px;margin-bottom:12px}
-#more{display:block;margin:8px auto 30px;border:1px solid var(--border);background:var(--bg3);
-  color:var(--fg-dim);border-radius:8px;padding:8px 22px;cursor:pointer;font-size:13px}
-#more:hover{color:var(--fg)}
+.snip{font-size:14px;line-height:22px;color:var(--fg-dim);word-break:break-word}
+mark{background:var(--mark-soft);color:var(--mark);font-weight:500;border-radius:4px;padding:0 2px}
+.empty{color:var(--fg-faint);display:flex;flex-direction:column;align-items:center;padding:96px 0;font-size:14px;gap:8px}
+.empty h2{font-size:16px;line-height:24px;font-weight:500;color:var(--fg)}
+.syntax{display:grid;grid-template-columns:auto auto;gap:12px 24px;margin-top:24px;align-items:center}
+.syntax kbd{justify-self:end;height:24px;font-size:13px;color:var(--fg)}
+.syntax span{font-size:13px;color:var(--fg-dim)}
+#more{display:flex;margin:16px auto 32px}
 
 /* conversation drawer */
 #overlay{
-  position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;
-  transition:opacity .18s;z-index:9;
+  position:fixed;inset:0;background:var(--overlay);opacity:0;pointer-events:none;
+  transition:opacity .2s var(--ease);z-index:9;
 }
 #overlay.open{opacity:1;pointer-events:auto}
 #drawer{
   position:fixed;top:0;right:0;bottom:0;width:min(880px,92vw);z-index:10;
-  background:var(--bg);border-left:1px solid var(--border);
-  transform:translateX(102%);transition:transform .22s ease;display:flex;flex-direction:column;
-  box-shadow:-18px 0 50px rgba(0,0,0,.5);
+  background:var(--bg);box-shadow:var(--shadow);
+  transform:translateX(102%);transition:transform .32s var(--ease);display:flex;flex-direction:column;
 }
 #drawer.open{transform:translateX(0)}
-.dr-head{padding:16px 22px;border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0}
-.dr-title{font-size:15px;font-weight:700;margin-bottom:3px}
-.dr-sub{font:11.5px var(--mono);color:var(--fg-faint);display:flex;gap:14px;flex-wrap:wrap}
-.dr-close{
-  position:absolute;top:14px;right:16px;border:none;background:var(--bg3);color:var(--fg-dim);
-  border-radius:7px;width:30px;height:30px;cursor:pointer;font-size:15px;
-}
-.dr-close:hover{color:var(--fg)}
-#dr-body{flex:1;overflow-y:auto;padding:18px 22px 50px}
-.msg{margin-bottom:14px;max-width:100%}
-.msg-head{display:flex;gap:8px;align-items:center;margin-bottom:4px}
-.msg-ts{font:10.5px var(--mono);color:var(--fg-faint)}
+.dr-head{position:relative;padding:16px 64px 16px 24px;border-bottom:1px solid var(--line);background:var(--side);flex-shrink:0}
+.dr-title{font-size:16px;line-height:24px;font-weight:500;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-sub{font:12px/16px var(--mono);color:var(--fg-faint);display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.dr-sub .copybtn:first-of-type{margin-left:auto}
+.dr-close{position:absolute;top:16px;right:16px}
+#dr-body{flex:1;overflow-y:auto;padding:24px 24px 64px}
+.msg{margin-bottom:16px;max-width:100%}
+.msg-head{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.msg-ts{font:12px/16px var(--mono);color:var(--fg-faint);font-variant-numeric:tabular-nums}
 .msg-body{
-  white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.55;
-  background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;
-  color:var(--fg-dim);
+  white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:20px;
+  background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:12px 16px;color:var(--fg-dim);
 }
-.msg.user .msg-body{border-left:3px solid var(--user);color:var(--fg)}
-.msg.assistant .msg-body{border-left:3px solid var(--assistant)}
-.msg.thinking .msg-body{border-left:3px solid var(--think);font-style:italic;opacity:.85}
-.msg.tool_use .msg-body,.msg.tool_result .msg-body{
-  border-left:3px solid var(--tool);font-family:var(--mono);font-size:12px;
+.msg.user .msg-body{background:var(--raised);color:var(--fg)}
+.msg.thinking .msg-body{color:var(--fg-faint)}
+.msg.tool_use .msg-body,.msg.tool_result .msg-body{font-family:var(--mono);font-size:12px;line-height:18px}
+.msg.target .msg-body{border-color:var(--mark);box-shadow:0 0 0 3px var(--mark-soft)}
+.msg-body.clamp{max-height:300px;overflow:hidden}
+.expand{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--fg-dim);margin-top:4px;background:none;border:none}
+.expand:hover{color:var(--fg)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+@media (max-width:760px){
+  header{padding:0 16px;gap:8px}
+  .logo{width:auto}
+  aside,#stats,.searchwrap kbd,#reindexBtn .label{display:none}
+  #reindexBtn{width:32px;padding:0;justify-content:center}
+  #q{padding-right:12px}
+  .filters{flex-wrap:nowrap;overflow-x:auto;padding:8px 16px;scrollbar-width:none}
+  .filters>*{flex-shrink:0}
+  #results{padding:12px 16px 64px}
+  .hit{padding:12px}
+  .hit-top{flex-wrap:wrap;gap:4px 12px}
+  .hit-title{display:none}
+  .hit-date{margin-left:0;order:3;flex-basis:100%}
+  .hit-top .copybtn{margin-left:auto}
+  .dr-head{padding:16px 56px 16px 16px}
+  #dr-body{padding:16px 16px 64px}
 }
-.msg.target .msg-body{border-color:var(--mark);box-shadow:0 0 0 2px rgba(242,204,96,.25)}
-.msg-body.clamp{max-height:300px;overflow:hidden;position:relative}
-.expand{font-size:11.5px;color:var(--accent);cursor:pointer;margin-top:3px;display:inline-block}
-.msg-body mark{background:transparent;color:var(--mark);font-weight:700;border-bottom:1.5px solid var(--mark)}
-::-webkit-scrollbar{width:9px;height:9px}
-::-webkit-scrollbar-thumb{background:var(--border);border-radius:5px}
-::-webkit-scrollbar-thumb:hover{background:var(--fg-faint)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">cc<b>·</b>search</div>
   <div class="searchwrap">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8b98a9" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-    <input id="q" placeholder='Search all conversations…  (use "quotes" for exact phrases)' autocomplete="off" spellcheck="false">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="q" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" spellcheck="false">
     <kbd>/</kbd>
   </div>
   <div id="stats">—</div>
-  <button id="reindexBtn" title="Index new or changed sessions">⟳ Reindex</button>
+  <button class="btn square" id="themeBtn"></button>
+  <button class="btn" id="reindexBtn" title="Index new or changed sessions" aria-label="Reindex"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="label">Reindex</span></button>
 </header>
 
 <main>
@@ -195,8 +243,9 @@ aside{
       <input type="date" id="from" title="From">
       <input type="date" id="to" title="To">
       <div id="meta"></div>
+      <button class="copybtn" id="exportBtn" hidden title="Download the loaded results as Markdown"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>Export .md</button>
     </div>
-    <div id="results"><div class="empty"><div class="big">⌕</div>Type to search your Claude Code sessions</div></div>
+    <div id="results"></div>
   </div>
 </main>
 
@@ -205,20 +254,57 @@ aside{
   <div class="dr-head">
     <div class="dr-title" id="dr-title"></div>
     <div class="dr-sub" id="dr-sub"></div>
-    <button class="dr-close" id="dr-close">✕</button>
+    <button class="btn square dr-close" id="dr-close" title="Close" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </div>
   <div id="dr-body"></div>
 </div>
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={q:"",project:null,offset:0,total:0,lastQuery:null,terms:[]};
-const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const PAGE=50;
+const state={q:"",project:null,offset:0,total:0,terms:[],results:[],session:null};
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const markify=t=>esc(t).replaceAll("\u0002","<mark>").replaceAll("\u0003","</mark>");
-const fmtDate=ts=>{if(!ts)return"";const d=new Date(ts);return d.toLocaleDateString("en",{day:"2-digit",month:"short",year:"2-digit"})+" "+d.toLocaleTimeString("en",{hour:"2-digit",minute:"2-digit"})};
-const roleName=r=>{const base=r.replace("agent:","");const map={user:"User",assistant:"Claude",thinking:"Thinking",tool_use:"Tool",tool_result:"Output"};return(r.startsWith("agent:")?"⑂ ":"")+(map[base]||base)};
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const pad=n=>String(n).padStart(2,"0");
+const fmtDate=ts=>{if(!ts)return"";const d=new Date(ts);return`${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const ROLE_NAMES={user:"User",assistant:"Claude",thinking:"Thinking",tool_use:"Tool",tool_result:"Output"};
+const isAgent=r=>r.startsWith("agent:");
+const roleName=r=>{const base=r.replace("agent:","");return(isAgent(r)?"Subagent ":"")+(ROLE_NAMES[base]||base)};
+const ICONS={
+  fork:'<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/>',
+  terminal:'<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  chevron:'<path d="m6 9 6 6 6-6"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+};
+const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const badge=r=>{const base=r.replace("agent:","");return`<span class="badge ${esc(base)}">${ROLE_NAMES[base]||esc(base)}${isAgent(r)?`<span title="Subagent">${icon("fork")}</span>`:""}</span>`};
+const DEFAULT_ROLES="user,assistant";
+const EMPTY=`<div class="empty"><h2>Search every Claude Code session</h2><div>Prompts, answers, thinking, tool calls and subagents</div>
+  <div class="syntax">
+    <kbd>"connection refused"</kbd><span>Exact phrase</span>
+    <kbd>migracion</kbd><span>Also matches migración</span>
+    <kbd>index</kbd><span>Also matches indexer, indexing</span>
+    <kbd>/</kbd><span>Focus the search box</span>
+    <kbd>esc</kbd><span>Close a conversation</span>
+  </div></div>`;
 
 async function api(path){const r=await fetch(path);return r.json()}
+
+// ---- theme
+function setTheme(theme,save){
+  document.documentElement.dataset.theme=theme;
+  const next=theme==="light"?"dark":"light";
+  $("#themeBtn").innerHTML=icon(theme==="light"?"moon":"sun");
+  $("#themeBtn").title=$("#themeBtn").ariaLabel=`Switch to ${next} theme`;
+  if(save)localStorage.setItem("cc-search-theme",theme);
+}
+$("#themeBtn").onclick=()=>setTheme(document.documentElement.dataset.theme==="light"?"dark":"light",true);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change",e=>{if(!localStorage.getItem("cc-search-theme"))setTheme(e.matches?"light":"dark",false)});
+setTheme(document.documentElement.dataset.theme,false);
 
 async function loadStats(){
   const s=await api("/api/stats");
@@ -242,75 +328,102 @@ async function loadProjects(){
   $$(".proj").forEach(d=>d.onclick=()=>{state.project=d.dataset.p||null;loadProjects();search(true)});
 }
 
+const selectedRoles=()=>$$(".chip.role.on").map(c=>c.dataset.role).join(",");
 function buildParams(){
-  const roles=$$(".chip.role.on").map(c=>c.dataset.role).join(",");
-  const p=new URLSearchParams({q:state.q,limit:50,offset:state.offset,sort:$("#sort").value});
+  const roles=selectedRoles();
+  const p=new URLSearchParams({q:state.q,limit:PAGE,offset:state.offset,sort:$("#sort").value});
   if(roles)p.set("roles",roles);
   if(state.project)p.set("project",state.project);
   if($("#from").value)p.set("from",$("#from").value);
   if($("#to").value)p.set("to",$("#to").value);
   return p;
 }
+function syncUrl(){
+  const p=new URLSearchParams();
+  if(state.q){
+    p.set("q",state.q);
+    const roles=selectedRoles();
+    if(roles!==DEFAULT_ROLES)p.set("roles",roles);
+  }
+  const qs=p.toString();
+  history.replaceState(null,"",qs?"?"+qs:location.pathname);
+}
 
-let debounce;
+const resumeBtn=(sid,cwd)=>`<button class="copybtn" data-sid="${esc(sid)}" data-cwd="${esc(cwd||"")}" title="Copy the terminal command to resume this session">${icon("terminal")}Resume</button>`;
+function hitHtml(r){
+  return`<div class="hit" data-sid="${esc(r.session_id)}" data-seq="${+r.seq}">
+    <div class="hit-top">
+      ${badge(r.role)}
+      <span class="hit-proj">${esc(r.project)}</span>
+      <span class="hit-title">${esc(r.title||r.first_prompt||r.session_id.slice(0,8))}</span>
+      <span class="hit-date">${fmtDate(r.ts)}</span>
+      ${resumeBtn(r.session_id,r.cwd)}
+    </div>
+    <div class="snip">${markify(r.snip)}</div>
+  </div>`;
+}
+function moreButton(){
+  const left=state.total-state.offset-PAGE;
+  return left>0?`<button class="btn" id="more">Load ${Math.min(left,PAGE)} more · ${left.toLocaleString()} left</button>`:"";
+}
+async function loadMore(){
+  state.offset+=PAGE;
+  const data=await api("/api/search?"+buildParams());
+  state.results.push(...data.results);
+  $("#more").remove();
+  $("#results").insertAdjacentHTML("beforeend",data.results.map(hitHtml).join("")+moreButton());
+}
+
+let debounce, searchSeq=0;
 async function search(reset){
   if(reset)state.offset=0;
   state.q=$("#q").value.trim();
-  history.replaceState(null,"",state.q?"?q="+encodeURIComponent(state.q):location.pathname);
-  if(!state.q){$("#results").innerHTML=`<div class="empty"><div class="big">⌕</div>Type to search your Claude Code sessions</div>`;$("#meta").textContent="";return}
-  const data=await api("/api/search?"+buildParams());
+  syncUrl();
+  if(!state.q){$("#results").innerHTML=EMPTY;$("#meta").textContent="";$("#exportBtn").hidden=true;state.results=[];return}
+  const mySeq=++searchSeq;
+  $("#results").setAttribute("aria-busy","true");
+  let data;
+  try{data=await api("/api/search?"+buildParams())}
+  catch(e){data={results:[],total:0,error:"The local server is not responding. Is cc-search still running?"}}
+  if(mySeq!==searchSeq)return; // a newer search already replaced this one
+  $("#results").setAttribute("aria-busy","false");
+  if(data.error){
+    $("#meta").textContent="";$("#exportBtn").hidden=true;state.results=[];
+    $("#results").innerHTML=`<div class="empty"><h2>Search failed</h2><div>${esc(data.error)}</div></div>`;
+    return;
+  }
   state.total=data.total;
+  state.results=data.results;
   state.terms=state.q.replace(/"/g,"").split(/\s+/).filter(w=>w.length>1);
-  $("#meta").textContent=data.total?`${data.total.toLocaleString()} results`:"";
-  const html=data.results.map(r=>{
-    const base=r.role.replace("agent:","");
-    return`<div class="hit" data-sid="${r.session_id}" data-seq="${r.seq}" data-id="${r.id}">
-      <div class="hit-top">
-        <span class="badge ${base}">${roleName(r.role)}</span>
-        <span class="hit-proj">${esc(r.project)}</span>
-        <span class="hit-title">${esc(r.title||r.first_prompt||r.session_id.slice(0,8))}</span>
-        <span class="hit-date">${fmtDate(r.ts)}</span>
-        <button class="copybtn" data-sid="${r.session_id}" data-cwd="${esc(r.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>
-      </div>
-      <div class="snip">${markify(r.snip)}</div>
-    </div>`}).join("");
-  const more=(state.offset+50<state.total)?`<button id="more">Load more (${(state.total-state.offset-50).toLocaleString()} remaining)</button>`:"";
-  $("#results").innerHTML=(html||`<div class="empty"><div class="big">∅</div>No results for “${esc(state.q)}”</div>`)+more;
+  $("#meta").textContent=data.total?`${data.total.toLocaleString()} ${data.total===1?"result":"results"}`:"";
+  $("#exportBtn").hidden=!data.total;
+  $("#results").innerHTML=(data.results.map(hitHtml).join("")||`<div class="empty"><h2>No results for “${esc(state.q)}”</h2><div>Try fewer words, another project or more message types</div></div>`)+moreButton();
   if(reset)$("#results").scrollTop=0;
-  const mb=$("#more");
-  if(mb)mb.onclick=async()=>{
-    state.offset+=50;
-    const d2=await api("/api/search?"+buildParams());
-    mb.remove();
-    const extra=d2.results.map(r=>{const base=r.role.replace("agent:","");
-      return`<div class="hit" data-sid="${r.session_id}" data-seq="${r.seq}"><div class="hit-top"><span class="badge ${base}">${roleName(r.role)}</span><span class="hit-proj">${esc(r.project)}</span><span class="hit-title">${esc(r.title||r.first_prompt||"")}</span><span class="hit-date">${fmtDate(r.ts)}</span><button class="copybtn" data-sid="${r.session_id}" data-cwd="${esc(r.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button></div><div class="snip">${markify(r.snip)}</div></div>`}).join("");
-    $("#results").insertAdjacentHTML("beforeend",extra+((state.offset+50<state.total)?`<button id="more">Load more</button>`:""));
-    const nb=$("#more");if(nb)nb.onclick=mb.onclick;
-  };
 }
 
 function highlightTerms(text){
-  let h=esc(text);
-  for(const t of state.terms){
-    try{h=h.replace(new RegExp("("+t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi"),"<mark>$1</mark>")}catch(e){}
-  }
-  return h;
+  // highlight on the raw text, then escape each piece, so terms never match inside HTML entities
+  const terms=state.terms.map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  if(!terms.length)return esc(text);
+  const re=new RegExp("("+terms.join("|")+")","gi");
+  return text.split(re).map((part,i)=>i%2?`<mark>${esc(part)}</mark>`:esc(part)).join("");
 }
 
 async function openSession(sid,seq){
-  const data=await api(`/api/session/${sid}?center_seq=${seq}&window=300`);
+  const data=await api(`/api/session/${encodeURIComponent(sid)}?center_seq=${seq}&window=300`);
   if(data.error)return;
   const s=data.session;
+  state.session=s;
   $("#dr-title").textContent=s.title||s.first_prompt||sid;
-  $("#dr-sub").innerHTML=`<span>${esc(s.project)}</span><span>${fmtDate(s.started_at)}</span><span>${s.msg_count} messages</span><span title="${esc(s.path)}">${sid.slice(0,8)}…</span><button class="copybtn" data-sid="${sid}" data-cwd="${esc(s.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>`;
+  $("#dr-sub").innerHTML=`<span>${esc(s.project)}</span><span>${fmtDate(s.started_at)}</span><span>${s.msg_count.toLocaleString()} messages</span><span title="${esc(s.path)}">${esc(sid.slice(0,8))}</span>${resumeBtn(sid,s.cwd)}<button class="copybtn" id="exportSessionBtn" title="Download the whole conversation as Markdown">${icon("download")}Export .md</button>`;
   $("#dr-body").innerHTML=data.messages.map(m=>{
     const base=m.role.replace("agent:","");
     const long=m.text.length>1200;
     const isTarget=m.seq===seq;
-    return`<div class="msg ${base} ${isTarget?"target":""}" ${isTarget?'id="target-msg"':""}>
-      <div class="msg-head"><span class="badge ${base}">${roleName(m.role)}</span><span class="msg-ts">${fmtDate(m.ts)}</span></div>
+    return`<div class="msg ${esc(base)} ${isTarget?"target":""}" ${isTarget?'id="target-msg"':""}>
+      <div class="msg-head">${badge(m.role)}<span class="msg-ts">${fmtDate(m.ts)}</span></div>
       <div class="msg-body ${long&&!isTarget?"clamp":""}">${isTarget?highlightTerms(m.text):esc(m.text)}</div>
-      ${long&&!isTarget?'<span class="expand">▾ expand</span>':""}
+      ${long&&!isTarget?`<button class="expand">${icon("chevron")}Show all</button>`:""}
     </div>`}).join("");
   $$(".expand").forEach(e=>e.onclick=()=>{e.previousElementSibling.classList.remove("clamp");e.remove()});
   $("#overlay").classList.add("open");$("#drawer").classList.add("open");
@@ -319,15 +432,52 @@ async function openSession(sid,seq){
 }
 function closeDrawer(){$("#overlay").classList.remove("open");$("#drawer").classList.remove("open")}
 
-function resumeCmd(sid,cwd){return(cwd?`cd '${cwd}' && `:"")+`claude --resume ${sid}`}
+// ---- Markdown export (client-side, nothing leaves the machine)
+const fence=t=>{const n=Math.max(3,...(t.match(/`+/g)||[]).map(m=>m.length+1));const f="`".repeat(n);return f+"\n"+t+"\n"+f};
+const slug=t=>(t||"export").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"export";
+function download(name,text){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type:"text/markdown;charset=utf-8"}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportResults(){
+  const lines=[`# cc-search: ${state.q}`,"",`${state.results.length} of ${state.total} results · exported ${new Date().toLocaleString("en")}`,""];
+  for(const r of state.results){
+    lines.push(`## ${roleName(r.role)} · ${r.project} · ${fmtDate(r.ts)}`,"",
+      `**Session:** ${r.title||r.first_prompt||r.session_id} (\`${r.session_id}\`)`,"",
+      fence(r.snip.replaceAll("\u0002","").replaceAll("\u0003","")),"");
+  }
+  download(`cc-search-${slug(state.q)}.md`,lines.join("\n"));
+}
+async function exportSession(btn){
+  const s=state.session;
+  const data=await api(`/api/session/${encodeURIComponent(s.session_id)}?full=1`);
+  const lines=[`# ${s.title||s.first_prompt||s.session_id}`,"",
+    `- **Project:** ${s.project}`,`- **Started:** ${fmtDate(s.started_at)}`,`- **Session:** \`${s.session_id}\``,""];
+  if(s.cwd)lines.push(`- **Resume:** \`${resumeCmd(s.session_id,s.cwd)}\``,"");
+  for(const m of data.messages)lines.push(`## ${roleName(m.role)} · ${fmtDate(m.ts)}`,"",fence(m.text),"");
+  download(`cc-search-session-${slug(s.title||s.session_id)}.md`,lines.join("\n"));
+  flash(btn,"Exported");
+}
+
+// POSIX single-quote escaping, so any directory name pastes safely into a shell
+const shq=t=>"'"+t.replace(/'/g,"'\\''")+"'";
+function resumeCmd(sid,cwd){return(cwd?`cd ${shq(cwd)} && `:"")+`claude --resume ${sid}`}
+function flash(btn,label){
+  if(btn.dataset.busy)return;
+  const old=btn.innerHTML;btn.dataset.busy=1;btn.classList.add("ok");btn.innerHTML=icon("check")+label;
+  setTimeout(()=>{btn.classList.remove("ok");btn.innerHTML=old;delete btn.dataset.busy},1400);
+}
 async function copyText(text,btn){
   try{await navigator.clipboard.writeText(text)}
   catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}
-  const old=btn.textContent;btn.classList.add("ok");btn.textContent="✓ copied";
-  setTimeout(()=>{btn.classList.remove("ok");btn.textContent=old},1400);
+  flash(btn,"Copied");
 }
 document.addEventListener("click",e=>{
-  const b=e.target.closest(".copybtn");
+  if(e.target.closest("#more")){loadMore();return}
+  if(e.target.closest("#exportSessionBtn")){exportSession(e.target.closest("#exportSessionBtn"));return}
+  const b=e.target.closest(".copybtn[data-sid]");
   if(b){e.stopPropagation();copyText(resumeCmd(b.dataset.sid,b.dataset.cwd),b);return}
   const h=e.target.closest("#results .hit");
   if(h)openSession(h.dataset.sid,+h.dataset.seq);
@@ -337,6 +487,7 @@ $("#q").addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout
 $("#sort").onchange=()=>search(true);
 $("#from").onchange=()=>search(true);
 $("#to").onchange=()=>search(true);
+$("#exportBtn").onclick=exportResults;
 $$(".chip.role").forEach(c=>c.onclick=()=>{c.classList.toggle("on");search(true)});
 $("#overlay").onclick=closeDrawer;
 $("#dr-close").onclick=closeDrawer;
@@ -346,10 +497,11 @@ document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){if($("#drawer").classList.contains("open"))closeDrawer();else $("#q").blur()}
 });
 
+$("#results").innerHTML=EMPTY;
 loadStats();loadProjects();
 const urlParams=new URLSearchParams(location.search);
 const urlRoles=urlParams.get("roles");
-if(urlRoles){const on=new Set(urlRoles.split(","));$$(".chip.role").forEach(c=>c.classList.toggle("on",on.has(c.dataset.role)))}
+if(urlRoles!==null){const on=new Set(urlRoles.split(","));$$(".chip.role").forEach(c=>c.classList.toggle("on",on.has(c.dataset.role)))}
 const urlQ=urlParams.get("q");
 if(urlQ){$("#q").value=urlQ;search(true)}
 </script>
