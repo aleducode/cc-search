@@ -26,8 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--max-tool-text` sets how much of each tool call/output is indexed
   (0 = no limit); it is remembered and triggers a full reindex when changed (#3).
 
+### Changed
+- Interface refresh: neutral graphite surfaces with Claude's coral as the only
+  accent, drawn line icons instead of Unicode glyphs, a dot per message type
+  instead of uppercase badges, one date format (`11 Nov 2026 · 16:07`),
+  an empty state that teaches the search syntax, loading and error states,
+  and a layout that works on phones.
+
 ### Fixed
-- The `⧉ resume` command is correctly shell-quoted for directories that
+- The `resume` command is correctly shell-quoted for directories that
   contain a single quote.
 - Role filters were read from the URL but never written to it.
 - "Most recent" sort now lists the hits inside each session newest first.
