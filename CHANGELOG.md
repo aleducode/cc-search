@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shareable search URLs: the query and role filters sync to `?q=` / `?roles=`
   parameters, so a search can be bookmarked or opened directly.
 
+### Fixed
+- "Most recent" sort now lists the hits inside each session newest first.
+  Before, hits that shared a session came back in index order: oldest first,
+  with subagent messages after the main transcript.
+
 ## [0.2.0] — 2026-07-26
 
 ### Added
