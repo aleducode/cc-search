@@ -120,6 +120,10 @@ class CcSearchTest(unittest.TestCase):
         self.assertEqual(self.search("stacktrace", roles="thinking")["total"], 1)
         self.assertEqual(self.search("ALTER", roles="tool_result")["total"], 1)
 
+    def test_recent_sort_orders_hits_within_a_session(self):
+        timestamps = [r["ts"] for r in self.search("crash", sort="recent")["results"]]
+        self.assertEqual(timestamps, sorted(timestamps, reverse=True))
+
     def test_subagent_indexed_with_prefix(self):
         result = self.search("subagent exploring")
         self.assertEqual(result["total"], 1)

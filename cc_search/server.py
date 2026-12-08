@@ -68,7 +68,7 @@ def api_search(params):
 
     limit = min(int(params.get("limit", 50)), 200)
     offset = int(params.get("offset", 0))
-    order = "s.last_at DESC" if params.get("sort") == "recent" else "bm25(messages_fts)"
+    order = "s.last_at DESC, m.ts DESC" if params.get("sort") == "recent" else "bm25(messages_fts)"
 
     db = get_db()
     try:
