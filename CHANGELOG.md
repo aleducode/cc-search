@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-08
+
 ### Security
 - The server now refuses requests whose `Host` header is not the local server.
   Before, a malicious website could use DNS rebinding to read the indexed
@@ -74,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--reindex`.
 - Trusted Publishing release pipeline (GitHub Actions → PyPI, no tokens).
 
-[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/aleducode/cc-search/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/aleducode/cc-search/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aleducode/cc-search/releases/tag/v0.1.0
