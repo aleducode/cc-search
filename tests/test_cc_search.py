@@ -1,8 +1,12 @@
 """End-to-end tests: index a fixture session tree, then search it through the API layer."""
+import http.client
 import json
 import os
+import stat
 import tempfile
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
 
 from cc_search import indexer, server
 
@@ -72,14 +76,15 @@ class CcSearchTest(unittest.TestCase):
                             "content": [{"type": "text", "text": "subagent exploring the codebase"}]},
             }) + "\n")
 
-        cls._orig = (indexer.CLAUDE_PROJECTS, indexer.DB_PATH)
+        cls._orig = (indexer.CLAUDE_PROJECTS, indexer.DATA_DIR, indexer.DB_PATH)
         indexer.CLAUDE_PROJECTS = projects
-        indexer.DB_PATH = os.path.join(cls.tmp.name, "index.db")
+        indexer.DATA_DIR = os.path.join(cls.tmp.name, "data")
+        indexer.DB_PATH = os.path.join(indexer.DATA_DIR, "index.db")
         cls.stats = indexer.reindex()
 
     @classmethod
     def tearDownClass(cls):
-        indexer.CLAUDE_PROJECTS, indexer.DB_PATH = cls._orig
+        indexer.CLAUDE_PROJECTS, indexer.DATA_DIR, indexer.DB_PATH = cls._orig
         cls.tmp.cleanup()
 
     def search(self, q, **params):
@@ -143,6 +148,77 @@ class CcSearchTest(unittest.TestCase):
     def test_incremental_reindex_is_noop(self):
         stats = indexer.reindex()
         self.assertEqual(stats["files_indexed"], 0)
+
+    def test_index_is_private_to_the_user(self):
+        self.assertEqual(stat.S_IMODE(os.stat(indexer.DATA_DIR).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.stat(indexer.DB_PATH).st_mode), 0o600)
+
+    def test_full_session_detail_returns_every_message(self):
+        detail = server.api_session_detail(SESSION_ID, {"full": "1", "window": "1"})
+        self.assertEqual(len(detail["messages"]), 6)
+
+    def test_max_tool_text_change_forces_full_reindex(self):
+        try:
+            stats = indexer.reindex(max_tool_text=5)
+            self.assertEqual(stats["files_indexed"], 1)  # the session is rebuilt
+            self.assertEqual(self.search("ALTER", roles="tool_result")["total"], 1)
+            self.assertEqual(self.search("email", roles="tool_result")["total"], 0)  # cut off
+            self.assertEqual(indexer.reindex()["max_tool_text"], 5)  # remembered
+        finally:
+            stats = indexer.reindex(max_tool_text=indexer.DEFAULT_MAX_TOOL_TEXT)
+        self.assertEqual(self.search("email", roles="tool_result")["total"], 1)
+
+
+class HttpSecurityTest(unittest.TestCase):
+    """The API must only answer requests addressed to the loopback server itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls._orig = (indexer.CLAUDE_PROJECTS, indexer.DATA_DIR, indexer.DB_PATH)
+        indexer.CLAUDE_PROJECTS = os.path.join(cls.tmp.name, "projects")
+        indexer.DATA_DIR = os.path.join(cls.tmp.name, "data")
+        indexer.DB_PATH = os.path.join(indexer.DATA_DIR, "index.db")
+        indexer.reindex()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        indexer.CLAUDE_PROJECTS, indexer.DATA_DIR, indexer.DB_PATH = cls._orig
+        cls.tmp.cleanup()
+
+    def request(self, method, path, headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.putrequest(method, path, skip_host=True)
+        for k, v in headers.items():
+            conn.putheader(k, v)
+        conn.endheaders()
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+        return resp
+
+    def test_local_host_is_served(self):
+        for host in (f"localhost:{self.port}", f"127.0.0.1:{self.port}"):
+            resp = self.request("GET", "/api/stats", {"Host": host})
+            self.assertEqual(resp.status, 200, host)
+            self.assertIn("connect-src 'self'", resp.getheader("Content-Security-Policy"))
+
+    def test_rebound_host_is_refused(self):
+        for host in (f"evil.example:{self.port}", "evil.example", "", f"localhost:{self.port + 1}"):
+            for path in ("/", "/api/stats", "/api/search?q=x"):
+                self.assertEqual(self.request("GET", path, {"Host": host}).status, 403, (host, path))
+
+    def test_cross_site_reindex_is_refused(self):
+        host = {"Host": f"localhost:{self.port}"}
+        resp = self.request("POST", "/api/reindex", {**host, "Origin": "https://evil.example"})
+        self.assertEqual(resp.status, 403)
+        resp = self.request("POST", "/api/reindex", {**host, "Origin": f"http://localhost:{self.port}"})
+        self.assertEqual(resp.status, 200)
 
 
 if __name__ == "__main__":

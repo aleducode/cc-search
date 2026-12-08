@@ -21,9 +21,19 @@ STATIC = os.path.join(BASE, "static")
 _reindex_state = {"running": False, "done": 0, "total": 0, "last_stats": None}
 _reindex_lock = threading.Lock()
 
+LOCAL_HOSTNAMES = ("127.0.0.1", "localhost")
+
+# The page only needs its own inline code and same-origin API calls; anything
+# else (remote scripts, images, form posts, framing) is refused by the browser.
+CSP = (
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    "connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'none'"
+)
+
 
 def get_db():
-    db = sqlite3.connect(indexer.DB_PATH)
+    db = indexer.open_private_db()
     db.row_factory = sqlite3.Row
     return db
 
@@ -130,7 +140,12 @@ def api_session_detail(session_id, params):
         return {"error": "session not found"}
     center = params.get("center_seq")
     window = min(int(params.get("window", 400)), 2000)
-    if center:
+    if params.get("full"):
+        rows = db.execute(
+            "SELECT id, role, ts, seq, text FROM messages WHERE session_id=? ORDER BY seq",
+            (session_id,),
+        ).fetchall()
+    elif center:
         c = int(center)
         lo, hi = c - window // 2, c + window // 2
         rows = db.execute(
@@ -165,14 +180,14 @@ def api_stats():
     }
 
 
-def run_reindex_bg():
+def run_reindex_bg(max_tool_text=None):
     def progress(done, total, _path):
         _reindex_state["done"] = done
         _reindex_state["total"] = total
 
     def worker():
         try:
-            stats = indexer.reindex(progress=progress)
+            stats = indexer.reindex(progress=progress, max_tool_text=max_tool_text)
             _reindex_state["last_stats"] = stats
         finally:
             _reindex_state["running"] = False
@@ -185,15 +200,53 @@ def run_reindex_bg():
         return {"started": True}
 
 
+def is_local_host(host, port):
+    """True if a Host header names this server on loopback (blocks DNS rebinding)."""
+    allowed = {f"{name}:{port}" for name in LOCAL_HOSTNAMES}
+    if port == 80:
+        allowed |= set(LOCAL_HOSTNAMES)
+    return host in allowed
+
+
+def is_local_origin(origin, port):
+    """True if an Origin header is absent or this same local server."""
+    if origin is None:
+        return True
+    return origin in {f"http://{name}:{port}" for name in LOCAL_HOSTNAMES}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def _security_headers(self):
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+
+    def _trusted(self, check_origin):
+        """Refuse requests not addressed to this loopback server.
+
+        A malicious page can point its own domain at 127.0.0.1 (DNS rebinding)
+        and read the API as same-origin; its requests still carry the
+        attacker's Host header, so the Host check stops it. The Origin check
+        stops cross-site pages from triggering state changes.
+        """
+        port = self.server.server_address[1]
+        ok = is_local_host(self.headers.get("Host", ""), port)
+        if ok and check_origin:
+            ok = is_local_origin(self.headers.get("Origin"), port)
+        if not ok:
+            self._json({"error": "forbidden"}, 403)
+        return ok
 
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
@@ -207,10 +260,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
+        if not self._trusted(check_origin=False):
+            return
         # http.server decodes the request line as latin-1; recover raw UTF-8
         try:
             path = self.path.encode("latin-1").decode("utf-8")
@@ -241,6 +297,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 500)
 
     def do_POST(self):
+        if not self._trusted(check_origin=True):
+            return
         if urllib.parse.urlparse(self.path).path == "/api/reindex":
             self._json(run_reindex_bg())
         else:
@@ -252,14 +310,25 @@ def main():
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "7777")))
     parser.add_argument("--no-open", action="store_true", help="do not open the browser automatically")
     parser.add_argument("--reindex", action="store_true", help="rebuild the index and exit")
+    parser.add_argument(
+        "--max-tool-text", type=int, metavar="CHARS",
+        help=f"truncate each tool call/output to CHARS characters in the index "
+             f"(default {indexer.DEFAULT_MAX_TOOL_TEXT}, 0 = no limit). The value is "
+             f"remembered; changing it triggers a full reindex.",
+    )
     args = parser.parse_args()
+    if args.max_tool_text is not None and args.max_tool_text < 0:
+        parser.error("--max-tool-text must be 0 or greater")
 
     if args.reindex:
-        stats = indexer.reindex(progress=lambda i, n, s: print(f"\r[{i}/{n}] {s[:44]:<44}", end="", flush=True))
+        stats = indexer.reindex(
+            progress=lambda i, n, s: print(f"\r[{i}/{n}] {s[:44]:<44}", end="", flush=True),
+            max_tool_text=args.max_tool_text,
+        )
         print("\n" + json.dumps(stats, indent=2))
         return
 
-    run_reindex_bg()  # index new/changed sessions on startup
+    run_reindex_bg(args.max_tool_text)  # index new/changed sessions on startup
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://localhost:{args.port}"
     print(f"► cc-search running at {url}  (Ctrl+C to stop)")

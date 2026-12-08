@@ -7,11 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- The server now refuses requests whose `Host` header is not the local server.
+  Before, a malicious website could use DNS rebinding to read the indexed
+  transcripts through the API.
+- Cross-site `POST /api/reindex` requests are refused (Origin check).
+- Strict Content-Security-Policy and `nosniff` headers on every response.
+- HTML attributes are fully escaped: a crafted directory or session name could
+  inject markup into the page.
+- `~/.cc-search/` is now `0700` and `index.db` `0600`, so other users on the
+  same machine cannot read the index.
+
 ### Added
 - Shareable search URLs: the query and role filters sync to `?q=` / `?roles=`
   parameters, so a search can be bookmarked or opened directly.
+- Light theme that follows the OS preference, with a toggle in the header (#1).
+- Export the loaded search results, or a whole conversation, as Markdown (#2).
+- `--max-tool-text` sets how much of each tool call/output is indexed
+  (0 = no limit); it is remembered and triggers a full reindex when changed (#3).
 
 ### Fixed
+- The `⧉ resume` command is correctly shell-quoted for directories that
+  contain a single quote.
+- Role filters were read from the URL but never written to it.
 - "Most recent" sort now lists the hits inside each session newest first.
   Before, hits that shared a session came back in index order: oldest first,
   with subagent messages after the main transcript.

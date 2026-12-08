@@ -4,13 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cc-search · Claude Code Sessions</title>
+<script>
+(()=>{const t=localStorage.getItem("cc-search-theme");const light=t?t==="light":matchMedia("(prefers-color-scheme: light)").matches;document.documentElement.dataset.theme=light?"light":"dark"})();
+</script>
 <style>
 :root{
   --bg:#0d1117; --bg2:#161b22; --bg3:#1c2330; --border:#2a3444;
   --fg:#e6edf3; --fg-dim:#8b98a9; --fg-faint:#5b6674;
   --accent:#d97757; --accent-soft:rgba(217,119,87,.14);
   --mark:#f2cc60; --user:#58a6ff; --assistant:#d97757; --think:#a371f7; --tool:#7ee787;
+  --user-soft:rgba(88,166,255,.12); --think-soft:rgba(163,113,247,.12); --tool-soft:rgba(126,231,135,.1);
+  --mark-ring:rgba(242,204,96,.25); --overlay:rgba(0,0,0,.55); --shadow:rgba(0,0,0,.5);
   --radius:10px; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme:dark;
+}
+:root[data-theme=light]{
+  --bg:#ffffff; --bg2:#f6f8fa; --bg3:#eef1f4; --border:#d0d7de;
+  --fg:#1f2328; --fg-dim:#57606a; --fg-faint:#848d97;
+  --accent:#c15f3c; --accent-soft:rgba(193,95,60,.12);
+  --mark:#9a6700; --user:#0969da; --assistant:#c15f3c; --think:#8250df; --tool:#1a7f37;
+  --user-soft:rgba(9,105,218,.1); --think-soft:rgba(130,80,223,.1); --tool-soft:rgba(26,127,55,.1);
+  --mark-ring:rgba(154,103,0,.22); --overlay:rgba(31,35,40,.35); --shadow:rgba(31,35,40,.18);
+  color-scheme:light;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -26,7 +41,7 @@ header{
 .logo{font-weight:700;font-size:15px;letter-spacing:-.02em;white-space:nowrap}
 .logo b{color:var(--accent)}
 .searchwrap{flex:1;max-width:720px;position:relative}
-.searchwrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.45}
+.searchwrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.45;color:var(--fg-dim)}
 #q{
   width:100%;padding:10px 14px 10px 38px;border-radius:var(--radius);
   border:1px solid var(--border);background:var(--bg);color:var(--fg);
@@ -40,11 +55,11 @@ kbd{
   border-radius:5px;padding:1px 6px;background:var(--bg2);
 }
 #stats{font-size:12px;color:var(--fg-dim);white-space:nowrap;margin-left:auto}
-#reindexBtn{
+#reindexBtn,#themeBtn{
   border:1px solid var(--border);background:var(--bg3);color:var(--fg-dim);
   border-radius:8px;padding:7px 12px;font-size:12.5px;cursor:pointer;white-space:nowrap;
 }
-#reindexBtn:hover{color:var(--fg);border-color:var(--fg-faint)}
+#reindexBtn:hover,#themeBtn:hover{color:var(--fg);border-color:var(--fg-faint)}
 #reindexBtn.busy{color:var(--accent);border-color:var(--accent);pointer-events:none}
 
 main{flex:1;display:flex;min-height:0}
@@ -82,9 +97,9 @@ aside{
 .filters select,.filters input[type=date]{
   background:var(--bg3);border:1px solid var(--border);color:var(--fg-dim);
   border-radius:7px;padding:4px 8px;font-size:12.5px;outline:none;
-  color-scheme:dark;
 }
 #meta{margin-left:auto;font-size:12px;color:var(--fg-faint)}
+#exportBtn[hidden]{display:none}
 
 #results{flex:1;overflow-y:auto;padding:14px 22px 60px}
 .hit{
@@ -97,10 +112,10 @@ aside{
   font:10.5px var(--mono);font-weight:700;letter-spacing:.04em;border-radius:5px;
   padding:2px 7px;text-transform:uppercase;
 }
-.badge.user{color:var(--user);background:rgba(88,166,255,.12)}
+.badge.user{color:var(--user);background:var(--user-soft)}
 .badge.assistant{color:var(--assistant);background:var(--accent-soft)}
-.badge.thinking{color:var(--think);background:rgba(163,113,247,.12)}
-.badge.tool_use,.badge.tool_result{color:var(--tool);background:rgba(126,231,135,.1)}
+.badge.thinking{color:var(--think);background:var(--think-soft)}
+.badge.tool_use,.badge.tool_result{color:var(--tool);background:var(--tool-soft)}
 .badge.agent{color:var(--fg-dim);background:var(--bg3)}
 .hit-proj{font-size:12px;color:var(--accent);font-weight:600}
 .hit-title{font-size:12.5px;color:var(--fg-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}
@@ -119,7 +134,7 @@ aside{
 
 /* conversation drawer */
 #overlay{
-  position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;
+  position:fixed;inset:0;background:var(--overlay);opacity:0;pointer-events:none;
   transition:opacity .18s;z-index:9;
 }
 #overlay.open{opacity:1;pointer-events:auto}
@@ -127,7 +142,7 @@ aside{
   position:fixed;top:0;right:0;bottom:0;width:min(880px,92vw);z-index:10;
   background:var(--bg);border-left:1px solid var(--border);
   transform:translateX(102%);transition:transform .22s ease;display:flex;flex-direction:column;
-  box-shadow:-18px 0 50px rgba(0,0,0,.5);
+  box-shadow:-18px 0 50px var(--shadow);
 }
 #drawer.open{transform:translateX(0)}
 .dr-head{padding:16px 22px;border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0}
@@ -153,7 +168,7 @@ aside{
 .msg.tool_use .msg-body,.msg.tool_result .msg-body{
   border-left:3px solid var(--tool);font-family:var(--mono);font-size:12px;
 }
-.msg.target .msg-body{border-color:var(--mark);box-shadow:0 0 0 2px rgba(242,204,96,.25)}
+.msg.target .msg-body{border-color:var(--mark);box-shadow:0 0 0 2px var(--mark-ring)}
 .msg-body.clamp{max-height:300px;overflow:hidden;position:relative}
 .expand{font-size:11.5px;color:var(--accent);cursor:pointer;margin-top:3px;display:inline-block}
 .msg-body mark{background:transparent;color:var(--mark);font-weight:700;border-bottom:1.5px solid var(--mark)}
@@ -166,11 +181,12 @@ aside{
 <header>
   <div class="logo">cc<b>·</b>search</div>
   <div class="searchwrap">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8b98a9" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
     <input id="q" placeholder='Search all conversations…  (use "quotes" for exact phrases)' autocomplete="off" spellcheck="false">
     <kbd>/</kbd>
   </div>
   <div id="stats">—</div>
+  <button id="themeBtn" title="Switch between light and dark theme"></button>
   <button id="reindexBtn" title="Index new or changed sessions">⟳ Reindex</button>
 </header>
 
@@ -195,6 +211,7 @@ aside{
       <input type="date" id="from" title="From">
       <input type="date" id="to" title="To">
       <div id="meta"></div>
+      <button class="copybtn" id="exportBtn" hidden title="Download the loaded results as Markdown">⤓ export .md</button>
     </div>
     <div id="results"><div class="empty"><div class="big">⌕</div>Type to search your Claude Code sessions</div></div>
   </div>
@@ -212,13 +229,26 @@ aside{
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={q:"",project:null,offset:0,total:0,lastQuery:null,terms:[]};
-const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const PAGE=50;
+const state={q:"",project:null,offset:0,total:0,terms:[],results:[],session:null};
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const markify=t=>esc(t).replaceAll("\u0002","<mark>").replaceAll("\u0003","</mark>");
 const fmtDate=ts=>{if(!ts)return"";const d=new Date(ts);return d.toLocaleDateString("en",{day:"2-digit",month:"short",year:"2-digit"})+" "+d.toLocaleTimeString("en",{hour:"2-digit",minute:"2-digit"})};
 const roleName=r=>{const base=r.replace("agent:","");const map={user:"User",assistant:"Claude",thinking:"Thinking",tool_use:"Tool",tool_result:"Output"};return(r.startsWith("agent:")?"⑂ ":"")+(map[base]||base)};
+const DEFAULT_ROLES="user,assistant";
+const EMPTY=`<div class="empty"><div class="big">⌕</div>Type to search your Claude Code sessions</div>`;
 
 async function api(path){const r=await fetch(path);return r.json()}
+
+// ---- theme
+function setTheme(theme,save){
+  document.documentElement.dataset.theme=theme;
+  $("#themeBtn").textContent=theme==="light"?"☾ Dark":"☀ Light";
+  if(save)localStorage.setItem("cc-search-theme",theme);
+}
+$("#themeBtn").onclick=()=>setTheme(document.documentElement.dataset.theme==="light"?"dark":"light",true);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change",e=>{if(!localStorage.getItem("cc-search-theme"))setTheme(e.matches?"light":"dark",false)});
+setTheme(document.documentElement.dataset.theme,false);
 
 async function loadStats(){
   const s=await api("/api/stats");
@@ -242,73 +272,92 @@ async function loadProjects(){
   $$(".proj").forEach(d=>d.onclick=()=>{state.project=d.dataset.p||null;loadProjects();search(true)});
 }
 
+const selectedRoles=()=>$$(".chip.role.on").map(c=>c.dataset.role).join(",");
 function buildParams(){
-  const roles=$$(".chip.role.on").map(c=>c.dataset.role).join(",");
-  const p=new URLSearchParams({q:state.q,limit:50,offset:state.offset,sort:$("#sort").value});
+  const roles=selectedRoles();
+  const p=new URLSearchParams({q:state.q,limit:PAGE,offset:state.offset,sort:$("#sort").value});
   if(roles)p.set("roles",roles);
   if(state.project)p.set("project",state.project);
   if($("#from").value)p.set("from",$("#from").value);
   if($("#to").value)p.set("to",$("#to").value);
   return p;
 }
+function syncUrl(){
+  const p=new URLSearchParams();
+  if(state.q){
+    p.set("q",state.q);
+    const roles=selectedRoles();
+    if(roles!==DEFAULT_ROLES)p.set("roles",roles);
+  }
+  const qs=p.toString();
+  history.replaceState(null,"",qs?"?"+qs:location.pathname);
+}
 
-let debounce;
+const resumeBtn=(sid,cwd)=>`<button class="copybtn" data-sid="${esc(sid)}" data-cwd="${esc(cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>`;
+function hitHtml(r){
+  const base=r.role.replace("agent:","");
+  return`<div class="hit" data-sid="${esc(r.session_id)}" data-seq="${+r.seq}">
+    <div class="hit-top">
+      <span class="badge ${esc(base)}">${roleName(esc(r.role))}</span>
+      <span class="hit-proj">${esc(r.project)}</span>
+      <span class="hit-title">${esc(r.title||r.first_prompt||r.session_id.slice(0,8))}</span>
+      <span class="hit-date">${fmtDate(r.ts)}</span>
+      ${resumeBtn(r.session_id,r.cwd)}
+    </div>
+    <div class="snip">${markify(r.snip)}</div>
+  </div>`;
+}
+function moreButton(){
+  const left=state.total-state.offset-PAGE;
+  return left>0?`<button id="more">Load more (${left.toLocaleString()} remaining)</button>`:"";
+}
+async function loadMore(){
+  state.offset+=PAGE;
+  const data=await api("/api/search?"+buildParams());
+  state.results.push(...data.results);
+  $("#more").remove();
+  $("#results").insertAdjacentHTML("beforeend",data.results.map(hitHtml).join("")+moreButton());
+}
+
+let debounce, searchSeq=0;
 async function search(reset){
   if(reset)state.offset=0;
   state.q=$("#q").value.trim();
-  history.replaceState(null,"",state.q?"?q="+encodeURIComponent(state.q):location.pathname);
-  if(!state.q){$("#results").innerHTML=`<div class="empty"><div class="big">⌕</div>Type to search your Claude Code sessions</div>`;$("#meta").textContent="";return}
+  syncUrl();
+  if(!state.q){$("#results").innerHTML=EMPTY;$("#meta").textContent="";$("#exportBtn").hidden=true;state.results=[];return}
+  const mySeq=++searchSeq;
   const data=await api("/api/search?"+buildParams());
+  if(mySeq!==searchSeq)return; // a newer search already replaced this one
   state.total=data.total;
+  state.results=data.results;
   state.terms=state.q.replace(/"/g,"").split(/\s+/).filter(w=>w.length>1);
   $("#meta").textContent=data.total?`${data.total.toLocaleString()} results`:"";
-  const html=data.results.map(r=>{
-    const base=r.role.replace("agent:","");
-    return`<div class="hit" data-sid="${r.session_id}" data-seq="${r.seq}" data-id="${r.id}">
-      <div class="hit-top">
-        <span class="badge ${base}">${roleName(r.role)}</span>
-        <span class="hit-proj">${esc(r.project)}</span>
-        <span class="hit-title">${esc(r.title||r.first_prompt||r.session_id.slice(0,8))}</span>
-        <span class="hit-date">${fmtDate(r.ts)}</span>
-        <button class="copybtn" data-sid="${r.session_id}" data-cwd="${esc(r.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>
-      </div>
-      <div class="snip">${markify(r.snip)}</div>
-    </div>`}).join("");
-  const more=(state.offset+50<state.total)?`<button id="more">Load more (${(state.total-state.offset-50).toLocaleString()} remaining)</button>`:"";
-  $("#results").innerHTML=(html||`<div class="empty"><div class="big">∅</div>No results for “${esc(state.q)}”</div>`)+more;
+  $("#exportBtn").hidden=!data.total;
+  $("#results").innerHTML=(data.results.map(hitHtml).join("")||`<div class="empty"><div class="big">∅</div>No results for “${esc(state.q)}”</div>`)+moreButton();
   if(reset)$("#results").scrollTop=0;
-  const mb=$("#more");
-  if(mb)mb.onclick=async()=>{
-    state.offset+=50;
-    const d2=await api("/api/search?"+buildParams());
-    mb.remove();
-    const extra=d2.results.map(r=>{const base=r.role.replace("agent:","");
-      return`<div class="hit" data-sid="${r.session_id}" data-seq="${r.seq}"><div class="hit-top"><span class="badge ${base}">${roleName(r.role)}</span><span class="hit-proj">${esc(r.project)}</span><span class="hit-title">${esc(r.title||r.first_prompt||"")}</span><span class="hit-date">${fmtDate(r.ts)}</span><button class="copybtn" data-sid="${r.session_id}" data-cwd="${esc(r.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button></div><div class="snip">${markify(r.snip)}</div></div>`}).join("");
-    $("#results").insertAdjacentHTML("beforeend",extra+((state.offset+50<state.total)?`<button id="more">Load more</button>`:""));
-    const nb=$("#more");if(nb)nb.onclick=mb.onclick;
-  };
 }
 
 function highlightTerms(text){
-  let h=esc(text);
-  for(const t of state.terms){
-    try{h=h.replace(new RegExp("("+t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi"),"<mark>$1</mark>")}catch(e){}
-  }
-  return h;
+  // highlight on the raw text, then escape each piece, so terms never match inside HTML entities
+  const terms=state.terms.map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  if(!terms.length)return esc(text);
+  const re=new RegExp("("+terms.join("|")+")","gi");
+  return text.split(re).map((part,i)=>i%2?`<mark>${esc(part)}</mark>`:esc(part)).join("");
 }
 
 async function openSession(sid,seq){
-  const data=await api(`/api/session/${sid}?center_seq=${seq}&window=300`);
+  const data=await api(`/api/session/${encodeURIComponent(sid)}?center_seq=${seq}&window=300`);
   if(data.error)return;
   const s=data.session;
+  state.session=s;
   $("#dr-title").textContent=s.title||s.first_prompt||sid;
-  $("#dr-sub").innerHTML=`<span>${esc(s.project)}</span><span>${fmtDate(s.started_at)}</span><span>${s.msg_count} messages</span><span title="${esc(s.path)}">${sid.slice(0,8)}…</span><button class="copybtn" data-sid="${sid}" data-cwd="${esc(s.cwd||"")}" title="Copy the terminal command to resume this session">⧉ resume</button>`;
+  $("#dr-sub").innerHTML=`<span>${esc(s.project)}</span><span>${fmtDate(s.started_at)}</span><span>${s.msg_count} messages</span><span title="${esc(s.path)}">${esc(sid.slice(0,8))}…</span>${resumeBtn(sid,s.cwd)}<button class="copybtn" id="exportSessionBtn" title="Download the whole conversation as Markdown">⤓ export .md</button>`;
   $("#dr-body").innerHTML=data.messages.map(m=>{
     const base=m.role.replace("agent:","");
     const long=m.text.length>1200;
     const isTarget=m.seq===seq;
-    return`<div class="msg ${base} ${isTarget?"target":""}" ${isTarget?'id="target-msg"':""}>
-      <div class="msg-head"><span class="badge ${base}">${roleName(m.role)}</span><span class="msg-ts">${fmtDate(m.ts)}</span></div>
+    return`<div class="msg ${esc(base)} ${isTarget?"target":""}" ${isTarget?'id="target-msg"':""}>
+      <div class="msg-head"><span class="badge ${esc(base)}">${roleName(esc(m.role))}</span><span class="msg-ts">${fmtDate(m.ts)}</span></div>
       <div class="msg-body ${long&&!isTarget?"clamp":""}">${isTarget?highlightTerms(m.text):esc(m.text)}</div>
       ${long&&!isTarget?'<span class="expand">▾ expand</span>':""}
     </div>`}).join("");
@@ -319,15 +368,51 @@ async function openSession(sid,seq){
 }
 function closeDrawer(){$("#overlay").classList.remove("open");$("#drawer").classList.remove("open")}
 
-function resumeCmd(sid,cwd){return(cwd?`cd '${cwd}' && `:"")+`claude --resume ${sid}`}
+// ---- Markdown export (client-side, nothing leaves the machine)
+const fence=t=>{const n=Math.max(3,...(t.match(/`+/g)||[]).map(m=>m.length+1));const f="`".repeat(n);return f+"\n"+t+"\n"+f};
+const slug=t=>(t||"export").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,50)||"export";
+function download(name,text){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type:"text/markdown;charset=utf-8"}));
+  a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportResults(){
+  const lines=[`# cc-search: ${state.q}`,"",`${state.results.length} of ${state.total} results · exported ${new Date().toLocaleString("en")}`,""];
+  for(const r of state.results){
+    lines.push(`## ${roleName(r.role)} · ${r.project} · ${fmtDate(r.ts)}`,"",
+      `**Session:** ${r.title||r.first_prompt||r.session_id} (\`${r.session_id}\`)`,"",
+      fence(r.snip.replaceAll("\u0002","").replaceAll("\u0003","")),"");
+  }
+  download(`cc-search-${slug(state.q)}.md`,lines.join("\n"));
+}
+async function exportSession(btn){
+  const s=state.session;
+  const data=await api(`/api/session/${encodeURIComponent(s.session_id)}?full=1`);
+  const lines=[`# ${s.title||s.first_prompt||s.session_id}`,"",
+    `- **Project:** ${s.project}`,`- **Started:** ${fmtDate(s.started_at)}`,`- **Session:** \`${s.session_id}\``,""];
+  if(s.cwd)lines.push(`- **Resume:** \`${resumeCmd(s.session_id,s.cwd)}\``,"");
+  for(const m of data.messages)lines.push(`## ${roleName(m.role)} · ${fmtDate(m.ts)}`,"",fence(m.text),"");
+  download(`cc-search-session-${slug(s.title||s.session_id)}.md`,lines.join("\n"));
+  flash(btn,"✓ exported");
+}
+
+// POSIX single-quote escaping, so any directory name pastes safely into a shell
+const shq=t=>"'"+t.replace(/'/g,"'\\''")+"'";
+function resumeCmd(sid,cwd){return(cwd?`cd ${shq(cwd)} && `:"")+`claude --resume ${sid}`}
+function flash(btn,label){
+  const old=btn.textContent;btn.classList.add("ok");btn.textContent=label;
+  setTimeout(()=>{btn.classList.remove("ok");btn.textContent=old},1400);
+}
 async function copyText(text,btn){
   try{await navigator.clipboard.writeText(text)}
   catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove()}
-  const old=btn.textContent;btn.classList.add("ok");btn.textContent="✓ copied";
-  setTimeout(()=>{btn.classList.remove("ok");btn.textContent=old},1400);
+  flash(btn,"✓ copied");
 }
 document.addEventListener("click",e=>{
-  const b=e.target.closest(".copybtn");
+  if(e.target.closest("#more")){loadMore();return}
+  if(e.target.closest("#exportSessionBtn")){exportSession(e.target.closest("#exportSessionBtn"));return}
+  const b=e.target.closest(".copybtn[data-sid]");
   if(b){e.stopPropagation();copyText(resumeCmd(b.dataset.sid,b.dataset.cwd),b);return}
   const h=e.target.closest("#results .hit");
   if(h)openSession(h.dataset.sid,+h.dataset.seq);
@@ -337,6 +422,7 @@ $("#q").addEventListener("input",()=>{clearTimeout(debounce);debounce=setTimeout
 $("#sort").onchange=()=>search(true);
 $("#from").onchange=()=>search(true);
 $("#to").onchange=()=>search(true);
+$("#exportBtn").onclick=exportResults;
 $$(".chip.role").forEach(c=>c.onclick=()=>{c.classList.toggle("on");search(true)});
 $("#overlay").onclick=closeDrawer;
 $("#dr-close").onclick=closeDrawer;
@@ -349,7 +435,7 @@ document.addEventListener("keydown",e=>{
 loadStats();loadProjects();
 const urlParams=new URLSearchParams(location.search);
 const urlRoles=urlParams.get("roles");
-if(urlRoles){const on=new Set(urlRoles.split(","));$$(".chip.role").forEach(c=>c.classList.toggle("on",on.has(c.dataset.role)))}
+if(urlRoles!==null){const on=new Set(urlRoles.split(","));$$(".chip.role").forEach(c=>c.classList.toggle("on",on.has(c.dataset.role)))}
 const urlQ=urlParams.get("q");
 if(urlQ){$("#q").value=urlQ;search(true)}
 </script>
