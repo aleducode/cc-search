@@ -68,6 +68,34 @@ cc-search --max-tool-text 20000   # index up to 20k chars per tool call/output (
 The index lives at `~/.cc-search/index.db`, readable only by your user. `--max-tool-text`
 is remembered in the index; changing it triggers a full reindex automatically.
 
+## Search from the terminal
+
+```bash
+cc-search migration deadlock                # numbered hits, best match first
+cc-search '"connection refused"' --recent   # exact phrase, newest first
+cc-search deploy -p hacku/hacku -r user,thinking -n 20
+cc-search resume 2                          # cd into hit 2's project and run `claude --resume`
+```
+
+`cc-search search --help` lists every option; `--json` prints raw results for scripts.
+
+## Let Claude Code search your history (MCP)
+
+cc·search ships a [Model Context Protocol](https://modelcontextprotocol.io) server, so
+Claude itself can look up how you solved something before:
+
+```bash
+claude mcp add cc-search -- cc-search mcp                      # if cc-search is on your PATH
+claude mcp add cc-search -- uvx claude-session-search mcp      # or run it through uv
+```
+
+Then just ask, e.g. *"how did we fix the migration deadlock last time?"*. Claude gets
+three read-only tools: `search_sessions`, `get_session` (the conversation around a hit,
+plus the command to resume it) and `list_projects`.
+
+The server still runs only on your machine and makes no network requests. What it returns
+goes to the Claude model you are already talking to, like any file Claude reads.
+
 ## What gets indexed
 
 Everything inside every session under `~/.claude/projects/`:

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-08
+
+### Added
+- `cc-search <query>`: search from the terminal, with `--project`, `--roles`,
+  `--limit`, `--recent` and `--json`.
+- `cc-search resume <n>`: jump into hit `<n>` of the last terminal search
+  (`cd` to its project, then `claude --resume`).
+- `cc-search mcp`: an MCP server (stdio, standard library only) that lets
+  Claude Code search and read your past sessions with `search_sessions`,
+  `get_session` and `list_projects`.
+
 ## [0.3.0] — 2026-12-08
 
 ### Security
@@ -76,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--reindex`.
 - Trusted Publishing release pipeline (GitHub Actions → PyPI, no tokens).
 
-[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/aleducode/cc-search/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/aleducode/cc-search/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/aleducode/cc-search/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/aleducode/cc-search/releases/tag/v0.1.0

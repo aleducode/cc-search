@@ -3,6 +3,8 @@ import http.client
 import json
 import os
 import stat
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -219,6 +221,113 @@ class HttpSecurityTest(unittest.TestCase):
         self.assertEqual(resp.status, 403)
         resp = self.request("POST", "/api/reindex", {**host, "Origin": f"http://localhost:{self.port}"})
         self.assertEqual(resp.status, 200)
+
+
+def write_fixture_home(home):
+    """Create <home>/.claude/projects with the fixture session; return the project dir."""
+    proj_dir = os.path.join(home, ".claude", "projects", "-Users-test-Desktop-myapp")
+    os.makedirs(proj_dir)
+    with open(os.path.join(proj_dir, f"{SESSION_ID}.jsonl"), "w") as f:
+        for entry in FIXTURE_ENTRIES:
+            f.write(json.dumps(entry) + "\n")
+    return proj_dir
+
+
+class SubprocessTest(unittest.TestCase):
+    """Run the installed entry point against a throwaway HOME."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = self.tmp.name
+        write_fixture_home(self.home)
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.env = {**os.environ, "HOME": self.home, "PYTHONPATH": repo, "NO_COLOR": "1"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, *args, stdin=None, env=None):
+        return subprocess.run(
+            [sys.executable, "-m", "cc_search", *args], input=stdin, capture_output=True,
+            text=True, env=env or self.env, timeout=30)
+
+
+class CliTest(SubprocessTest):
+    def test_terminal_search_lists_numbered_hits(self):
+        out = self.run_cli("crash")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("1  User · test/myapp", out.stdout)
+        self.assertIn("2 results", out.stdout)
+
+    def test_resume_runs_claude_in_the_session_directory(self):
+        self.run_cli("crash")
+        # a fake `claude` that reports where and how it was started
+        bindir = os.path.join(self.home, "bin")
+        os.makedirs(bindir)
+        fake = os.path.join(bindir, "claude")
+        with open(fake, "w") as f:
+            f.write('#!/bin/sh\necho "cwd=$(pwd) args=$*"\n')
+        os.chmod(fake, 0o755)
+        cwd = os.path.join(self.home, "work")
+        os.makedirs(cwd)
+        # point the cached hit at a directory that exists on this machine
+        cache = os.path.join(self.home, ".cc-search", "last_search.json")
+        with open(cache) as f:
+            hits = json.load(f)
+        self.assertEqual(stat.S_IMODE(os.stat(cache).st_mode), 0o600)
+        hits[0]["cwd"] = cwd
+        with open(cache, "w") as f:
+            json.dump(hits, f)
+        env = {**self.env, "PATH": bindir + os.pathsep + self.env.get("PATH", "")}
+        out = self.run_cli("resume", "1", env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(f"args=--resume {SESSION_ID}", out.stdout)
+        self.assertIn(f"cwd={os.path.realpath(cwd)} ", out.stdout)
+
+    def test_resume_out_of_range(self):
+        self.run_cli("crash")
+        out = self.run_cli("resume", "9")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("between 1 and 2", out.stderr)
+
+
+class McpTest(SubprocessTest):
+    def rpc(self, *messages):
+        out = self.run_cli("mcp", stdin="".join(json.dumps(m) + "\n" for m in messages))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return {r.get("id"): r for r in map(json.loads, out.stdout.splitlines())}
+
+    def test_handshake_list_and_search(self):
+        replies = self.rpc(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+             "params": {"name": "search_sessions", "arguments": {"query": "migracion"}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+             "params": {"name": "get_session", "arguments": {"session_id": SESSION_ID, "around_seq": 2}}},
+        )
+        self.assertEqual(len(replies), 4)  # the notification gets no reply
+        self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
+        names = [t["name"] for t in replies[2]["result"]["tools"]]
+        self.assertEqual(names, ["search_sessions", "get_session", "list_projects"])
+        search = replies[3]["result"]
+        self.assertFalse(search["isError"])
+        self.assertIn(f"session_id={SESSION_ID}", search["content"][0]["text"])
+        detail = replies[4]["result"]["content"][0]["text"]
+        self.assertIn("Resume: cd /Users/test/Desktop/myapp && claude --resume", detail)
+        self.assertIn("users table lacks an index", detail)
+
+    def test_errors_do_not_kill_the_server(self):
+        out = self.run_cli("mcp", stdin="not json\n" + json.dumps(
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+             "params": {"name": "search_sessions", "arguments": {"query": ""}}}) + "\n" + json.dumps(
+            {"jsonrpc": "2.0", "id": 8, "method": "nope"}) + "\n")
+        replies = [json.loads(l) for l in out.stdout.splitlines()]
+        self.assertEqual(replies[0]["error"]["code"], -32700)
+        self.assertTrue(replies[1]["result"]["isError"])
+        self.assertEqual(replies[2]["error"]["code"], -32601)
 
 
 if __name__ == "__main__":
