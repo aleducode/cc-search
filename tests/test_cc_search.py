@@ -210,6 +210,15 @@ class HttpSecurityTest(unittest.TestCase):
             self.assertEqual(resp.status, 200, host)
             self.assertIn("connect-src 'self'", resp.getheader("Content-Security-Policy"))
 
+    def test_bundled_fonts_are_served_and_nothing_else(self):
+        host = {"Host": f"localhost:{self.port}"}
+        for name in ("geist-latin", "geist-latin-ext", "geist-mono-latin", "geist-mono-latin-ext"):
+            resp = self.request("GET", f"/fonts/{name}.woff2", host)
+            self.assertEqual(resp.status, 200, name)
+            self.assertEqual(resp.getheader("Content-Type"), "font/woff2")
+        for path in ("/fonts/OFL.txt", "/fonts/../server.py", "/fonts/%2e%2e/index.html", "/static/index.html"):
+            self.assertEqual(self.request("GET", path, host).status, 404, path)
+
     def test_rebound_host_is_refused(self):
         for host in (f"evil.example:{self.port}", "evil.example", "", f"localhost:{self.port + 1}"):
             for path in ("/", "/api/stats", "/api/search?q=x"):
