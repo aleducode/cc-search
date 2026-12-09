@@ -10,7 +10,7 @@ Every conversation you've ever had with Claude Code — your prompts, Claude's a
 ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 [![License](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
-![cc·search — searching "deadlock" across sessions, with matches in user prompts, Claude's thinking and responses](.github/assets/screenshot.png)
+![cc·search searching "deadlock" across demo sessions, with matches in user prompts, Claude's thinking and responses](.github/assets/screenshot.png)
 
 - **Zero dependencies** — pure Python standard library (SQLite FTS5 is built in)
 - **100% local & private** — binds to `127.0.0.1` only, makes zero network requests, nothing ever leaves your machine

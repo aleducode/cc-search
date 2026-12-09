@@ -18,6 +18,7 @@ except ImportError:
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
+FONT_ROUTE = re.compile(r"^/fonts/([a-z0-9-]+\.woff2)$")  # bundled Geist files only
 
 _reindex_state = {"running": False, "done": 0, "total": 0, "last_stats": None}
 _reindex_lock = threading.Lock()
@@ -28,7 +29,7 @@ LOCAL_HOSTNAMES = ("127.0.0.1", "localhost")
 # else (remote scripts, images, form posts, framing) is refused by the browser.
 CSP = (
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-    "connect-src 'self'; img-src 'self' data: blob:; base-uri 'none'; "
+    "connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; "
     "form-action 'none'; frame-ancestors 'none'"
 )
 
@@ -279,6 +280,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route == "/" or route == "/index.html":
                 self._static("index.html", "text/html; charset=utf-8")
+            elif FONT_ROUTE.match(route):
+                self._static("fonts/" + FONT_ROUTE.match(route).group(1), "font/woff2")
             elif route == "/api/search":
                 self._json(api_search(params))
             elif route == "/api/projects":
