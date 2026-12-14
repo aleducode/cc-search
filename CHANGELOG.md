@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carry the cookie. Terminal search and the MCP server are unchanged: they
   read the index in-process.
 
+### Fixed
+- Starting the server no longer reverse-resolves `127.0.0.1`. On some macOS
+  resolvers that lookup delayed the startup link by tens of seconds.
+
 ## [0.4.0] — 2026-12-08
 
 ### Added

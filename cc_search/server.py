@@ -12,6 +12,7 @@ import threading
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 try:
     from . import indexer
@@ -260,6 +261,21 @@ def token_matches(presented):
     return hmac.compare_digest(presented, AUTH_TOKEN)
 
 
+class LocalServer(ThreadingHTTPServer):
+    """Loopback server that does not reverse-resolve its bind address.
+
+    HTTPServer.server_bind calls socket.getfqdn(127.0.0.1). On some macOS
+    resolvers that lookup does not return for tens of seconds, so the process
+    cannot print its startup link until it finishes. The name is only used by
+    the stdlib access log, which this server does not write.
+    """
+
+    def server_bind(self):
+        TCPServer.server_bind(self)
+        self.server_name = "localhost"
+        self.server_port = self.server_address[1]
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         # Silent on purpose: an access log would record /?k=<secret>.
@@ -449,7 +465,7 @@ def main(argv=None):
         return
 
     run_reindex_bg(args.max_tool_text)  # index new/changed sessions on startup
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server = LocalServer(("127.0.0.1", args.port), Handler)
     # Print the bound port (so --port 0 still reports the real one) and the
     # secret. This line is the credential; nothing else in the process logs it.
     url = f"http://localhost:{server.server_address[1]}/?k={AUTH_TOKEN}"

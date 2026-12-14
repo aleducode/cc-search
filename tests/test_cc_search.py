@@ -11,7 +11,6 @@ import threading
 import time
 import unittest
 import urllib.parse
-from http.server import ThreadingHTTPServer
 
 from cc_search import indexer, server
 
@@ -191,7 +190,7 @@ class HttpSecurityTest(unittest.TestCase):
         indexer.DATA_DIR = os.path.join(cls.tmp.name, "data")
         indexer.DB_PATH = os.path.join(indexer.DATA_DIR, "index.db")
         indexer.reindex()
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.httpd = server.LocalServer(("127.0.0.1", 0), server.Handler)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
@@ -502,10 +501,13 @@ class ServerStartupTest(SubprocessTest):
             reader = threading.Thread(target=read_line, daemon=True)
             reader.start()
             reader.join(20)
+            timed_out = reader.is_alive()
             line = holder.get("line", "")
             shown = re.sub(r"k=[A-Za-z0-9_-]+", "k=<redacted>", line)
             match = re.search(r"http://localhost:(\d+)/\?k=([A-Za-z0-9_-]+)", line)
-            self.assertIsNotNone(match, f"startup line missing private link: {shown!r}")
+            if match is None:
+                detail = "timed out" if timed_out else f"exit {proc.poll()}"
+                self.fail(f"startup line missing private link ({detail}): {shown!r}")
             port, token = int(match.group(1)), match.group(2)
 
             status, body, _ = self.http(port, "GET", "/api/search?q=password")
