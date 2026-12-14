@@ -56,7 +56,8 @@ git clone https://github.com/aleducode/cc-search && cd cc-search
 ./run.sh
 ```
 
-Any of the above indexes your sessions and opens http://localhost:7777 in your browser. The first run takes a few seconds; subsequent runs only process files that changed.
+Any of the above indexes your sessions and opens a private link on
+http://localhost:7777 (the terminal prints the same link). The first run takes a few seconds; subsequent runs only process files that changed.
 
 ```
 cc-search --port 8080     # use a different port
@@ -136,7 +137,7 @@ The indexer tracks each file's mtime and size, so reindexing (on startup or via 
 
 ## Privacy
 
-Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. It refuses requests whose `Host` is not the local server (so a website cannot reach it through DNS rebinding), refuses cross-site writes, and serves the page with a strict Content-Security-Policy. Your transcripts never leave your machine. See [SECURITY.md](SECURITY.md).
+Everything is strictly local. The server listens on `127.0.0.1` only and performs no outbound requests of any kind. Each run mints a secret and puts it only in the link it prints and opens. The browser exchanges that secret for an HttpOnly cookie; pages and the API refuse every request that arrives without it, so another account on the same machine cannot read your transcripts by calling loopback. Browser requests from another site or another loopback port are refused as well. The server also refuses requests whose `Host` is not the local server (so a website cannot reach it through DNS rebinding), refuses cross-site writes, and serves the page with a strict Content-Security-Policy. Your transcripts never leave your machine. See [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

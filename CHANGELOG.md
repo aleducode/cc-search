@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-14
+
+### Security
+- The local server requires a per-run secret before it serves pages or the
+  API. `cc-search` prints and opens `http://localhost:<port>/?k=…`; that link
+  sets an HttpOnly, SameSite=Strict cookie and redirects to `/`. A request
+  without the cookie is rejected, so another user on the machine can no
+  longer read the transcript index through loopback. Browser requests from
+  another site, or from another port on loopback, are refused even if they
+  carry the cookie. Terminal search and the MCP server are unchanged: they
+  read the index in-process.
+
+### Fixed
+- Starting the server no longer reverse-resolves `127.0.0.1`. On some macOS
+  resolvers that lookup delayed the startup link by tens of seconds.
+
 ## [0.4.0] — 2026-12-08
 
 ### Added
@@ -87,7 +103,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--reindex`.
 - Trusted Publishing release pipeline (GitHub Actions → PyPI, no tokens).
 
-[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/aleducode/cc-search/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/aleducode/cc-search/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/aleducode/cc-search/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/aleducode/cc-search/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/aleducode/cc-search/compare/v0.1.0...v0.2.0

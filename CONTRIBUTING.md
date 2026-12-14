@@ -8,8 +8,9 @@ dependency-free, which keeps the bar to contribute low.
 - **Zero runtime dependencies.** Everything runs on the Python standard library
   (SQLite FTS5 included). PRs adding third-party runtime dependencies will not
   be merged — that constraint is the product.
-- **Privacy first.** The server must only ever bind to `127.0.0.1` and must
-  never make outbound network requests.
+- **Privacy first.** The server must only ever bind to `127.0.0.1`, must
+  never make outbound network requests, and must not return transcripts to a
+  request that does not carry the per-run secret.
 - Python 3.9+ compatibility (no syntax or stdlib APIs newer than 3.9).
 
 ## Development setup

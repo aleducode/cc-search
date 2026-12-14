@@ -2,13 +2,15 @@
 import http.client
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
-from http.server import ThreadingHTTPServer
+import urllib.parse
 
 from cc_search import indexer, server
 
@@ -172,17 +174,23 @@ class CcSearchTest(unittest.TestCase):
 
 
 class HttpSecurityTest(unittest.TestCase):
-    """The API must only answer requests addressed to the loopback server itself."""
+    """The API must only answer the local operator, on the loopback server itself."""
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        projects = os.path.join(cls.tmp.name, "projects")
+        proj_dir = os.path.join(projects, "-Users-test-Desktop-myapp")
+        os.makedirs(proj_dir)
+        with open(os.path.join(proj_dir, f"{SESSION_ID}.jsonl"), "w") as f:
+            for entry in FIXTURE_ENTRIES:
+                f.write(json.dumps(entry) + "\n")
         cls._orig = (indexer.CLAUDE_PROJECTS, indexer.DATA_DIR, indexer.DB_PATH)
-        indexer.CLAUDE_PROJECTS = os.path.join(cls.tmp.name, "projects")
+        indexer.CLAUDE_PROJECTS = projects
         indexer.DATA_DIR = os.path.join(cls.tmp.name, "data")
         indexer.DB_PATH = os.path.join(indexer.DATA_DIR, "index.db")
         indexer.reindex()
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.httpd = server.LocalServer(("127.0.0.1", 0), server.Handler)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
@@ -193,6 +201,20 @@ class HttpSecurityTest(unittest.TestCase):
         indexer.CLAUDE_PROJECTS, indexer.DATA_DIR, indexer.DB_PATH = cls._orig
         cls.tmp.cleanup()
 
+    def headers(self, extra=None, cookie=None):
+        """cookie=None sends this run's secret; False sends none; a string is used raw."""
+        base = {"Host": f"127.0.0.1:{self.port}"}
+        if extra:
+            base.update(extra)
+        if cookie is False:
+            return base
+        if cookie is None:
+            name = server.auth_cookie_name(self.port)
+            base["Cookie"] = f"{name}={server.AUTH_TOKEN}"
+        else:
+            base["Cookie"] = cookie
+        return base
+
     def request(self, method, path, headers):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.putrequest(method, path, skip_host=True)
@@ -200,27 +222,186 @@ class HttpSecurityTest(unittest.TestCase):
             conn.putheader(k, v)
         conn.endheaders()
         resp = conn.getresponse()
-        resp.read()
+        resp.payload = resp.read()
         conn.close()
         return resp
 
+    def test_secret_comparison(self):
+        token = server.AUTH_TOKEN
+        self.assertRegex(token, r"^[A-Za-z0-9_-]{20,}$")
+        self.assertTrue(server.token_matches(token))
+        self.assertFalse(server.token_matches(""))
+        self.assertFalse(server.token_matches(None))
+        self.assertFalse(server.token_matches(token[:-1]))
+        self.assertFalse(server.token_matches(token + "a"))
+        self.assertFalse(server.token_matches("a" * len(token)))
+        name = server.auth_cookie_name(self.port)
+        self.assertEqual(server.read_cookie(f"a=1; {name}={token}; b=2", name), token)
+        self.assertEqual(server.read_cookie(None, name), "")
+        self.assertEqual(server.read_cookie("x" * 9000, name), "")
+
     def test_local_host_is_served(self):
         for host in (f"localhost:{self.port}", f"127.0.0.1:{self.port}"):
-            resp = self.request("GET", "/api/stats", {"Host": host})
+            resp = self.request("GET", "/api/stats", self.headers({"Host": host}))
             self.assertEqual(resp.status, 200, host)
             self.assertIn("connect-src 'self'", resp.getheader("Content-Security-Policy"))
+            self.assertNotIn(server.AUTH_TOKEN.encode(), resp.payload)
 
     def test_rebound_host_is_refused(self):
         for host in (f"evil.example:{self.port}", "evil.example", "", f"localhost:{self.port + 1}"):
             for path in ("/", "/api/stats", "/api/search?q=x"):
-                self.assertEqual(self.request("GET", path, {"Host": host}).status, 403, (host, path))
+                # A valid cookie must not bypass the Host check from 0.3.0.
+                resp = self.request("GET", path, self.headers({"Host": host}))
+                self.assertEqual(resp.status, 403, (host, path))
+                self.assertIsNone(resp.getheader("Set-Cookie"))
+
+    def test_rebound_host_does_not_receive_a_session_cookie(self):
+        resp = self.request(
+            "GET", f"/?k={server.AUTH_TOKEN}",
+            {"Host": f"evil.example:{self.port}"},
+        )
+        self.assertEqual(resp.status, 403)
+        self.assertIsNone(resp.getheader("Set-Cookie"))
+        self.assertNotIn(server.AUTH_TOKEN.encode(), resp.payload)
 
     def test_cross_site_reindex_is_refused(self):
         host = {"Host": f"localhost:{self.port}"}
-        resp = self.request("POST", "/api/reindex", {**host, "Origin": "https://evil.example"})
-        self.assertEqual(resp.status, 403)
-        resp = self.request("POST", "/api/reindex", {**host, "Origin": f"http://localhost:{self.port}"})
+        # Origin is checked before the cookie, so a cross-site POST is still 403
+        # with or without the secret (the 0.3.0 behavior).
+        for cookie in (False, None):
+            resp = self.request(
+                "POST", "/api/reindex",
+                self.headers({**host, "Origin": "https://evil.example"}, cookie=cookie),
+            )
+            self.assertEqual(resp.status, 403)
+        resp = self.request(
+            "POST", "/api/reindex",
+            self.headers({**host, "Origin": f"http://localhost:{self.port}"}),
+        )
         self.assertEqual(resp.status, 200)
+        # The browser's own fetch: same origin, fetch metadata says so.
+        resp = self.request(
+            "GET", "/api/search?q=crash",
+            self.headers({
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "Sec-Fetch-Site": "same-origin",
+                "Sec-Fetch-Mode": "cors",
+                "Sec-Fetch-Dest": "empty",
+            }),
+        )
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(json.loads(resp.payload)["results"][0]["session_id"], SESSION_ID)
+        # Opening the printed link is a top-level navigation.
+        resp = self.request(
+            "GET", "/",
+            self.headers({"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}),
+        )
+        self.assertEqual(resp.status, 200)
+
+    def test_other_loopback_page_cannot_use_the_cookie(self):
+        """Another port on 127.0.0.1 is same-site, so the browser would send the cookie."""
+        other = self.port + 1
+        for site, origin in (
+            ("same-site", f"http://127.0.0.1:{other}"),
+            ("cross-site", "https://evil.example"),
+        ):
+            resp = self.request(
+                "GET", "/api/search?q=password",
+                self.headers({"Origin": origin, "Sec-Fetch-Site": site}),
+            )
+            self.assertEqual(resp.status, 403, site)
+            self.assertNotIn(SESSION_ID.encode(), resp.payload)
+            self.assertEqual(json.loads(resp.payload), {"error": "forbidden"})
+
+    def test_curl_as_another_local_client_is_blocked(self):
+        """Reproduce: curl -s 'http://127.0.0.1:<port>/api/search?q=password'.
+
+        Another account on the machine can open loopback and send a loopback
+        Host header. Without this run's cookie the response is an error and
+        contains none of the indexed transcript.
+        """
+        paths = [
+            "/api/search?q=password",
+            "/api/search?q=crash",
+            "/api/projects",
+            "/api/sessions",
+            f"/api/session/{SESSION_ID}",
+            f"/api/session/{SESSION_ID}?full=1",
+            "/api/stats",
+            "/",
+            "/index.html",
+        ]
+        for path in paths:
+            resp = self.request("GET", path, self.headers(cookie=False))
+            self.assertEqual(resp.status, 401, path)
+            self.assertEqual(json.loads(resp.payload), {"error": "unauthorized"})
+            self.assertNotIn(SESSION_ID.encode(), resp.payload)
+            self.assertIn("nosniff", resp.getheader("X-Content-Type-Options"))
+            self.assertIsNone(resp.getheader("WWW-Authenticate"))
+        # The secret in the query string is not a credential on data routes.
+        leaked = f"/api/search?q=password&k={server.AUTH_TOKEN}"
+        resp = self.request("GET", leaked, self.headers(cookie=False))
+        self.assertEqual(resp.status, 401)
+        self.assertNotIn(SESSION_ID.encode(), resp.payload)
+        resp = self.request("POST", "/api/reindex", self.headers(cookie=False))
+        self.assertEqual(resp.status, 401)
+        self.assertEqual(json.loads(resp.payload), {"error": "unauthorized"})
+
+    def test_wrong_cookie_is_refused(self):
+        name = server.auth_cookie_name(self.port)
+        other = server.auth_cookie_name(self.port + 1)
+        for cookie in (f"{name}=nope", f"{name}={server.AUTH_TOKEN[:-1]}x",
+                       f"{other}={server.AUTH_TOKEN}", f"{name}="):
+            resp = self.request("GET", "/api/search?q=password", self.headers(cookie=cookie))
+            self.assertEqual(resp.status, 401, cookie.split("=", 1)[0])
+            self.assertNotIn(SESSION_ID.encode(), resp.payload)
+
+    def test_token_exchange_sets_cookie_and_strips_secret(self):
+        token = server.AUTH_TOKEN
+        resp = self.request(
+            "GET", f"/index.html?q=missing%20column&k={token}&roles=user",
+            self.headers(cookie=False),
+        )
+        self.assertEqual(resp.status, 303)
+        self.assertEqual(resp.payload, b"")
+        location = resp.getheader("Location")
+        self.assertNotIn(token, location)
+        self.assertNotIn("\n", location)
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+        self.assertEqual(query["q"], ["missing column"])
+        self.assertEqual(query["roles"], ["user"])
+        self.assertNotIn("k", query)
+        self.assertTrue(location.startswith("/?"))
+        cookie = resp.getheader("Set-Cookie")
+        self.assertIn(f"{server.auth_cookie_name(self.port)}={token}", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+        self.assertIn("Path=/", cookie)
+        self.assertEqual(resp.getheader("Referrer-Policy"), "no-referrer")
+        self.assertIn("no-store", resp.getheader("Cache-Control"))
+        # The cookie the redirect set is what unlocks the API.
+        resp = self.request(
+            "GET", "/api/search?q=crash",
+            self.headers(cookie=cookie.split(";", 1)[0]),
+        )
+        self.assertEqual(resp.status, 200)
+        data = json.loads(resp.payload)
+        self.assertGreater(data["total"], 0)
+        self.assertEqual(data["results"][0]["session_id"], SESSION_ID)
+        self.assertNotIn(token.encode(), resp.payload)
+
+    def test_bad_secret_does_not_set_a_cookie(self):
+        resp = self.request("GET", "/?k=not-the-secret", self.headers(cookie=False))
+        self.assertEqual(resp.status, 401)
+        self.assertIsNone(resp.getheader("Set-Cookie"))
+        self.assertEqual(json.loads(resp.payload), {"error": "unauthorized"})
+
+    def test_cookie_serves_the_page_without_embedding_the_secret(self):
+        resp = self.request("GET", "/?q=crash&roles=user", self.headers())
+        self.assertEqual(resp.status, 200)
+        self.assertIn(b"cc-search", resp.payload)
+        self.assertNotIn(server.AUTH_TOKEN.encode(), resp.payload)
+        self.assertIn("default-src 'none'", resp.getheader("Content-Security-Policy"))
 
 
 def write_fixture_home(home):
@@ -289,6 +470,95 @@ class CliTest(SubprocessTest):
         out = self.run_cli("resume", "9")
         self.assertEqual(out.returncode, 1)
         self.assertIn("between 1 and 2", out.stderr)
+
+
+class ServerStartupTest(SubprocessTest):
+    """The real entry point: the printed link works, a bare loopback request does not."""
+
+    def http(self, port, method, path, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request(method, path, headers=headers or {})
+        resp = conn.getresponse()
+        body = resp.read()
+        fields = {k.lower(): v for k, v in resp.getheaders()}
+        conn.close()
+        return resp.status, body, fields
+
+    def test_printed_link_unlocks_api_and_bare_curl_does_not(self):
+        # Same request another local user can make: curl -s http://127.0.0.1:<port>/api/search?q=password
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "cc_search", "--no-open", "--port", "0"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            env={**self.env, "PYTHONUNBUFFERED": "1"}, start_new_session=True,
+        )
+        reader = None
+        try:
+            holder = {}
+
+            def read_line():
+                holder["line"] = proc.stdout.readline()
+
+            reader = threading.Thread(target=read_line, daemon=True)
+            reader.start()
+            reader.join(20)
+            timed_out = reader.is_alive()
+            line = holder.get("line", "")
+            shown = re.sub(r"k=[A-Za-z0-9_-]+", "k=<redacted>", line)
+            match = re.search(r"http://localhost:(\d+)/\?k=([A-Za-z0-9_-]+)", line)
+            if match is None:
+                detail = "timed out" if timed_out else f"exit {proc.poll()}"
+                self.fail(f"startup line missing private link ({detail}): {shown!r}")
+            port, token = int(match.group(1)), match.group(2)
+
+            status, body, _ = self.http(port, "GET", "/api/search?q=password")
+            self.assertEqual(status, 401)
+            self.assertEqual(json.loads(body), {"error": "unauthorized"})
+            self.assertNotIn(SESSION_ID.encode(), body)
+            self.assertNotIn(token.encode(), body)
+
+            status, body, fields = self.http(port, "GET", f"/?k={token}&q=crash")
+            self.assertEqual(status, 303)
+            self.assertNotIn(token, fields["location"])
+            self.assertIn("httponly", fields["set-cookie"].lower())
+            self.assertIn("samesite=strict", fields["set-cookie"].lower())
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(fields["location"]).query)
+            self.assertEqual(query.get("q"), ["crash"])
+            self.assertNotIn("k", query)
+
+            cookie = fields["set-cookie"].split(";", 1)[0]
+            deadline = time.time() + 10
+            data = {}
+            while time.time() < deadline:
+                status, body, _ = self.http(
+                    port, "GET", "/api/search?q=crash", {"Cookie": cookie})
+                self.assertEqual(status, 200)
+                data = json.loads(body)
+                if data.get("total"):
+                    break
+                time.sleep(0.05)
+            self.assertGreater(data.get("total", 0), 0)
+            self.assertEqual(data["results"][0]["session_id"], SESSION_ID)
+            self.assertNotIn(token, body.decode())
+
+            status, page, _ = self.http(port, "GET", "/", {"Cookie": cookie})
+            self.assertEqual(status, 200)
+            self.assertIn(b"Claude Code Sessions", page)
+            self.assertNotIn(token.encode(), page)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+            if reader is not None:
+                reader.join(2)
+            try:
+                proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
 
 
 class McpTest(SubprocessTest):
