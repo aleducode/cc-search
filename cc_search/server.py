@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Local web server for searching Claude Code sessions. Zero dependencies."""
 import argparse
+import hmac
 import json
 import os
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -216,8 +218,51 @@ def is_local_origin(origin, port):
     return origin in {f"http://{name}:{port}" for name in LOCAL_HOSTNAMES}
 
 
+def is_allowed_fetch_site(site):
+    """True if Sec-Fetch-Site is absent (curl, tests) or this server's own page.
+
+    Browsers set the header and will not let script spoof it. `same-site` is
+    rejected on purpose: every port on 127.0.0.1 is one site, so a page on
+    another loopback port would otherwise be sent this server's cookie.
+    """
+    return site is None or site in ("same-origin", "none")
+
+
+# One secret per process. The startup link carries it once; the browser then
+# sends it back as a cookie. CLI and MCP never see it: they call the search
+# functions in-process. Request logging stays off so /?k=<secret> is not written
+# anywhere except the terminal line the operator uses to open the app.
+AUTH_TOKEN = secrets.token_urlsafe(32)
+AUTH_COOKIE_PREFIX = "ccsearch_"
+
+
+def auth_cookie_name(port):
+    """Per-port name. Cookies ignore ports, so two local servers would otherwise share one."""
+    return f"{AUTH_COOKIE_PREFIX}{port}"
+
+
+def read_cookie(header, name):
+    """Return one cookie's value, or '' when it is missing or the header is absurdly large."""
+    if not header or len(header) > 8192:
+        return ""
+    prefix = name + "="
+    for part in header.split(";"):
+        item = part.strip()
+        if item.startswith(prefix):
+            return item[len(prefix):]
+    return ""
+
+
+def token_matches(presented):
+    """Constant-time check of the per-run secret. Rejects a different length first."""
+    if not isinstance(presented, str) or len(presented) != len(AUTH_TOKEN):
+        return False
+    return hmac.compare_digest(presented, AUTH_TOKEN)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
+        # Silent on purpose: an access log would record /?k=<secret>.
         pass
 
     def _security_headers(self):
@@ -226,21 +271,68 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cache-Control", "no-store")
 
-    def _trusted(self, check_origin):
+    def _trusted(self):
         """Refuse requests not addressed to this loopback server.
 
         A malicious page can point its own domain at 127.0.0.1 (DNS rebinding)
         and read the API as same-origin; its requests still carry the
-        attacker's Host header, so the Host check stops it. The Origin check
-        stops cross-site pages from triggering state changes.
+        attacker's Host header, so the Host check stops it. The Origin and
+        Sec-Fetch-Site checks stop other pages — including another loopback
+        port, which shares a cookie site with this one — from reading along.
         """
         port = self.server.server_address[1]
-        ok = is_local_host(self.headers.get("Host", ""), port)
-        if ok and check_origin:
-            ok = is_local_origin(self.headers.get("Origin"), port)
+        ok = (
+            is_local_host(self.headers.get("Host", ""), port)
+            and is_local_origin(self.headers.get("Origin"), port)
+            and is_allowed_fetch_site(self.headers.get("Sec-Fetch-Site"))
+        )
         if not ok:
             self._json({"error": "forbidden"}, 403)
         return ok
+
+    def _authorized(self):
+        """True when the request carries this run's cookie.
+
+        401 with no WWW-Authenticate header, so a browser does not pop a
+        basic-auth dialog for a missing cookie.
+        """
+        port = self.server.server_address[1]
+        presented = read_cookie(self.headers.get("Cookie"), auth_cookie_name(port))
+        if token_matches(presented):
+            return True
+        self._json({"error": "unauthorized"}, 401)
+        return False
+
+    def _grant_session(self, parsed):
+        """Exchange ?k=<secret> for an HttpOnly cookie, then leave the secret behind.
+
+        The redirect keeps every other query parameter (shareable ?q= / ?roles=
+        links) and never echoes the secret in Location.
+        """
+        pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+        presented = ""
+        for key, value in pairs:
+            if key == "k":
+                presented = value
+                break
+        if not token_matches(presented):
+            self._json({"error": "unauthorized"}, 401)
+            return
+        kept = [(key, value) for key, value in pairs if key != "k"]
+        location = "/"
+        if kept:
+            location += "?" + urllib.parse.urlencode(kept)
+        if "\n" in location or "\r" in location:
+            location = "/"
+        port = self.server.server_address[1]
+        # The value is the process secret, not the caller-supplied string.
+        cookie = f"{auth_cookie_name(port)}={AUTH_TOKEN}; HttpOnly; SameSite=Strict; Path=/"
+        self.send_response(303)
+        self.send_header("Location", location)
+        self.send_header("Set-Cookie", cookie)
+        self.send_header("Content-Length", "0")
+        self._security_headers()
+        self.end_headers()
 
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -266,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not self._trusted(check_origin=False):
+        if not self._trusted():
             return
         # http.server decodes the request line as latin-1; recover raw UTF-8
         try:
@@ -277,6 +369,13 @@ class Handler(BaseHTTPRequestHandler):
         params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
         route = parsed.path
         try:
+            # Only the startup page accepts the secret, and only to set the cookie.
+            # Data routes ignore ?k= so the secret is not a URL credential.
+            if route in ("/", "/index.html") and "k" in params:
+                self._grant_session(parsed)
+                return
+            if not self._authorized():
+                return
             if route == "/" or route == "/index.html":
                 self._static("index.html", "text/html; charset=utf-8")
             elif route == "/api/search":
@@ -298,7 +397,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 500)
 
     def do_POST(self):
-        if not self._trusted(check_origin=True):
+        if not self._trusted():
+            return
+        if not self._authorized():
             return
         if urllib.parse.urlparse(self.path).path == "/api/reindex":
             self._json(run_reindex_bg())
@@ -349,8 +450,10 @@ def main(argv=None):
 
     run_reindex_bg(args.max_tool_text)  # index new/changed sessions on startup
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    url = f"http://localhost:{args.port}"
-    print(f"► cc-search running at {url}  (Ctrl+C to stop)")
+    # Print the bound port (so --port 0 still reports the real one) and the
+    # secret. This line is the credential; nothing else in the process logs it.
+    url = f"http://localhost:{server.server_address[1]}/?k={AUTH_TOKEN}"
+    print(f"► cc-search running at {url}  (Ctrl+C to stop)", flush=True)
     if not args.no_open:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
